@@ -20,6 +20,7 @@ PATH, Python with `opencv-python` and `numpy`. UT2004.ini and User.ini stay unto
    `.\tools\mapgen\Film-Map.ps1 -Map DM-Name -Seconds 200 -Bots 6 -Skill 7 -Pov 0.55`
    The game window takes the screen for the whole take and quits by itself; tell the user, and that the screen must
    stay unlocked with nothing in front of the window (the recorder grabs that screen area). Record 2-3 takes.
+   Add `-Sound` for the game's own sound (see Traps).
    Output: `output\mapgen\film\<Map>\take-<time>.mp4` + `.cuts.txt` (every cut: game seconds, bot, shot type).
 3. **Check the takes** before anything else: pull a frame every few seconds into a contact sheet and look at it
    (start, middle, the last seconds). A take must show only the game.
@@ -41,6 +42,14 @@ after a death it stays 1.2 s on the body. Shot types:
   cuts away when it loses sight for 0.8 s.
 `?ForgeDist=<n>` sets the chase distance. The HUD stays hidden.
 
+## Camera flight (no director)
+
+`-Fly <uu/s>` (ForgeCam `?ForgeFly=`) flies the camera through Note actors with `Tag=ForgeFly`, ordered by the number in
+their Text (`"fly 0 fov=87.77"`, `"fly 1"`, ...), on a smooth curve, turning from each Note's rotation to the next. It
+holds 3 s on the first Note, eases in and out, and quits at the end. Collision is off: put a Note in every doorway
+and on both sides of a corner, or the curve cuts through walls. Start it on a photo-to-map hero viewpoint for a
+"the photo comes alive" shot. Check the contact sheet for frames inside walls; trim the first seconds (spawn view).
+
 ## Traps
 
 - UT2004 game time runs 1.1x faster than real time (TimeDilation): 180 game seconds are about 164 s of video. The
@@ -49,7 +58,12 @@ after a death it stays 1.2 s on the body. Shot types:
 - gdigrab manages only ~40 fps on a 1600x900 game window; ddagrab (Desktop Duplication) holds 60. It records the
   SCREEN area, so the script moves the window to the top edge (the taskbar would cover its bottom) and stops ffmpeg
   the moment the game quits. A locked screen gives no video (the script stops with an error).
-- No game sound is recorded (no loopback device needed); add sound, music or narration in the edit.
+- Game sound: add `-Sound` (needs `pip install soundcard`). `loop_rec.py` records what the default output device
+  plays (WASAPI loopback) and the script lines it up with the video by wall clock. The loopback hears the output
+  AFTER volume and mute: a muted or turned-down device records silence or mush, so the game must really play (a
+  headset keeps the room quiet). Ask the user before unmuting anything, and say that everything the computer plays
+  lands in the take (mute notifications). A headset microphone can share the output's name: the recorder picks the
+  device by id. The picker keeps the sound when every take has it and writes `reel.clips.json` (clip starts).
 - UnrealScript has no exponent literals: `1e9` compiles silently as 1.
 - The stock chase camera in tight rooms ends up pressed into the bot or a wall; that is why pov and drone exist and
   why the picker drops windows whose frame is mostly blur (a wall right in front of the camera).

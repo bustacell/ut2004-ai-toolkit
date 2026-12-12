@@ -13,6 +13,7 @@ Writes the reel (1920x1080, 60 fps, short fades) and <reel>_sheet.png with the m
 No sound: the takes have none.
 """
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -138,14 +139,26 @@ def main():
         print(f'  {os.path.basename(t)} {st:7.2f} +{du:.2f}  score {sc:.3f} wall {wl:.2f}')
 
     # render: trim, scale to 1080p, concat, short fades at both ends
+    # the game's sound comes along when every take has a sound track (Film-Map.ps1 -Sound)
+    def has_audio(t):
+        r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index',
+                            '-of', 'csv=p=0', t], capture_output=True, text=True)
+        return bool(r.stdout.strip())
+    sound = all(has_audio(t) for t in {c[1] for c in pick})
     inputs, parts = [], []
     for i, (sc, t, st, du, wl) in enumerate(pick):
         inputs += ['-ss', f'{st:.3f}', '-t', f'{du:.3f}', '-i', t]
         parts.append(f'[{i}:v]scale=1920:1080:flags=lanczos,fps=60,setsar=1,setpts=PTS-STARTPTS[v{i}]')
-    chain = ';'.join(parts) + ';' + ''.join(f'[v{i}]' for i in range(len(pick))) + \
-        f'concat=n={len(pick)}:v=1:a=0,fade=t=in:d=0.4,fade=t=out:st={total - 0.6:.2f}:d=0.6[out]'
+        if sound:   # 20 ms fades: no clicks at the cuts
+            parts.append(f'[{i}:a]aresample=48000,atrim=0:{du:.3f},asetpts=PTS-STARTPTS,'
+                         f'afade=t=in:d=0.02,afade=t=out:st={max(0, du - 0.02):.3f}:d=0.02[a{i}]')
+    seq = ''.join(f'[v{i}][a{i}]' if sound else f'[v{i}]' for i in range(len(pick)))
+    chain = ';'.join(parts) + ';' + seq + f'concat=n={len(pick)}:v=1:a={int(sound)}' + \
+        ('[cv][ca];[cv]' if sound else ',') + \
+        f'fade=t=in:d=0.4,fade=t=out:st={total - 0.6:.2f}:d=0.6[out]'
+    maps = ['-map', '[out]'] + (['-map', '[ca]', '-c:a', 'aac', '-b:a', '256k'] if sound else [])
     cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y'] + inputs + \
-          ['-filter_complex', chain, '-map', '[out]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
+          ['-filter_complex', chain] + maps + ['-c:v', 'libx264', '-preset', 'slow', '-crf', '17',
            '-pix_fmt', 'yuv420p', '-movflags', '+faststart', a.out]
     subprocess.run(cmd, check=True)
 
@@ -164,7 +177,15 @@ def main():
             thumbs.append(np.zeros_like(thumbs[0]))
         sheet = np.vstack([np.hstack(thumbs[r:r + cols]) for r in range(0, len(thumbs), cols)])
         cv2.imwrite(os.path.splitext(a.out)[0] + '_sheet.png', sheet)
-    print('reel ->', a.out)
+    # clip list: where each clip starts in the reel and where it came from
+    clips, at = [], 0.0
+    for sc, t, st, du, wl in pick:
+        clips.append({'reel_start': round(at, 3), 'seconds': round(du, 3), 'take': os.path.basename(t),
+                      'take_start': round(st, 3), 'score': round(sc, 4)})
+        at += du
+    with open(os.path.splitext(a.out)[0] + '.clips.json', 'w') as fh:
+        json.dump({'sound': sound, 'clips': clips}, fh, indent=1)
+    print('reel ->', a.out, '(with game sound)' if sound else '(no sound)')
 
 
 if __name__ == '__main__':

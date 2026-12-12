@@ -11,6 +11,10 @@
 // chase camera distance (PlayerController.CameraDist). ?ForgePov=<0..1>: share of first-person shots (default 0.6). Every cut is logged ("ForgeFilm cut <time> <bot>").
 // Note actors with Tag=ForgeFilm are fixed cameras: when there is no room behind a bot for the chase camera (or
 // now and then anyway) the director cuts to a fixed camera that sees the bot and pans with it.
+// ?ForgeFly=<speed uu/s>: camera flight instead: through the Note actors with Tag=ForgeFly in the order of the number
+// in their Text ("fly 3"), on a smooth Catmull-Rom curve, looking along each Note's own rotation (interpolated), FOV
+// from the first Note's "fov=". Holds 2 s on the first Note, then flies, quits at the end. Logs "ForgeFly start".
+
 //=============================================================================
 class ForgeCamMut extends Mutator;
 
@@ -31,6 +35,9 @@ var int CamAng, RefYaw;
 var vector DroneTarget;
 var float SpotAge;
 var float PovShare;
+var array<Note> Fly;
+var array<float> FlyLen;
+var float FlySpeed, FlyT, FlyHold;
 
 function PostBeginPlay()
 {
@@ -51,6 +58,9 @@ function PostBeginPlay()
     bKeep = OptionOf(URL, "ForgeKeep", "0") == "1";
     FilmTime = float(OptionOf(URL, "ForgeFilm", "0"));
     PovShare = float(OptionOf(URL, "ForgePov", "0.6"));
+    FlySpeed = float(OptionOf(URL, "ForgeFly", "0"));
+    if (FlySpeed > 0)
+        SortFly();
     Log("ForgeCam: " $ Cams.Length $ " viewpoints, " $ FilmCams.Length $ " film cameras, bot time " $ BotTime);
     SetTimer(Settle, false);
 }
@@ -134,6 +144,27 @@ function Timer()
     }
     if (PC.myHUD != None)
         PC.myHUD.bHideHUD = true;
+    if (FlySpeed > 0)
+    {
+        if (FlyHold == 0)
+        {
+            PC.SetViewTarget(PC);
+            PC.bBehindView = false;
+            PC.bCollideWorld = false;
+            PC.SetCollision(false, false, false);
+            SetFOV(FOVOf(Fly[0].Text));
+            SetPickupsHidden(InStr(Caps(Fly[0].Text), "CLEAN") >= 0);
+            PC.SetLocation(Fly[0].Location);
+            PC.SetRotation(Fly[0].Rotation);
+            PC.ClientSetRotation(Fly[0].Rotation);
+            FlyHold = Level.TimeSeconds;
+            Log("ForgeFly start, " $ Fly.Length $ " points");
+            SetTimer(3.0, false);
+            return;
+        }
+        FlyT = 0.0001;   // Tick moves the camera from now on
+        return;
+    }
     if (FilmTime > 0)
     {
         Film();
@@ -378,7 +409,94 @@ function vector DroneSpot(Pawn P)
     return Best;
 }
 
+static function int FlyNum(string Text)
+{
+    local int i;
+
+    i = InStr(Caps(Text), "FLY ");
+    if (i < 0)
+        return 999;
+    return int(Mid(Text, i + 4));
+}
+
+function SortFly()
+{
+    local Note N, T;
+    local int i, j;
+
+    foreach AllActors(class'Note', N)
+        if (N.Tag == 'ForgeFly')
+            Fly[Fly.Length] = N;
+    for (i = 1; i < Fly.Length; i++)
+        for (j = i; j > 0 && FlyNum(Fly[j - 1].Text) > FlyNum(Fly[j].Text); j--)
+        {
+            T = Fly[j];
+            Fly[j] = Fly[j - 1];
+            Fly[j - 1] = T;
+        }
+    FlyLen.Length = Fly.Length;
+    for (i = 1; i < Fly.Length; i++)
+        FlyLen[i] = VSize(Fly[i].Location - Fly[i - 1].Location);
+}
+
+static function vector CR(vector P0, vector P1, vector P2, vector P3, float T)
+{
+    return 0.5 * ((2 * P1) + (P2 - P0) * T + (2 * P0 - 5 * P1 + 4 * P2 - P3) * T * T + (3 * P1 - P0 - 3 * P2 + P3) * T * T * T);
+}
+
+// flight: FlyT = distance flown; find the segment, ease in at the start and out at the end
+function FlyStep(float DT)
+{
+    local int i, n;
+    local float D, Total, U, Ease;
+    local vector X0, X1, X2, X3;
+    local rotator R0, R1, R;
+
+    n = Fly.Length;
+    for (i = 1; i < n; i++)
+        Total += FlyLen[i];
+    Ease = FMin(1.0, FMin(FlyT / 250 + 0.15, (Total - FlyT) / 250 + 0.15));
+    FlyT += FlySpeed * Ease * DT;
+    if (FlyT >= Total)
+    {
+        Log("ForgeFly end");
+        FlySpeed = 0;
+        if (!bKeep)
+            PC.ConsoleCommand("exit");
+        return;
+    }
+    D = FlyT;
+    for (i = 1; i < n && D > FlyLen[i]; i++)
+        D -= FlyLen[i];
+    U = D / FMax(1, FlyLen[i]);
+    X1 = Fly[i - 1].Location;
+    X2 = Fly[i].Location;
+    if (i >= 2) X0 = Fly[i - 2].Location; else X0 = X1 - (X2 - X1);
+    if (i + 1 < n) X3 = Fly[i + 1].Location; else X3 = X2 + (X2 - X1);
+    PC.SetLocation(CR(X0, X1, X2, X3, U));
+    // rotation: blend the two Notes' rotations along the shortest way (smoothstep)
+    R0 = Fly[i - 1].Rotation;
+    R1 = Fly[i].Rotation;
+    U = U * U * (3 - 2 * U);
+    R = R0 + Normalize(R1 - R0) * U;
+    R.Roll = 0;
+    PC.SetRotation(R);
+    PC.ClientSetRotation(R);
+}
+
 function Tick(float DT)
+{
+    if (PC != None && PC.myHUD != None && (FlySpeed > 0 || FilmTime > 0))
+        PC.myHUD.bHideHUD = true;   // the HUD comes back when the view target changes
+    if (FlyT > 0 && FlySpeed > 0 && PC != None)
+    {
+        FlyStep(DT);
+        return;
+    }
+    TrackTick(DT);
+}
+
+function TrackTick(float DT)
 {
     local rotator D;
     local vector Look, Spot;
