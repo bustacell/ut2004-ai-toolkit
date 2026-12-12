@@ -107,13 +107,20 @@ class Map:
         s = 1.0 / tex.scale
         out_verts, verts = verts, (map_verts or verts)
         if tex.udir and tex.vdir:
+            # The engine samples a BSP surface at texel -((P - Origin) . TextureU) (stock skyboxes run from -size
+            # to 0). That only shows with clamped textures (sky renders): positive coordinates fall off the image
+            # and the face turns into one flat edge colour. So the vectors point against udir/vdir and the
+            # origin sits at the min corner, which puts the face at texels margin .. size-margin.
             ud, vd = _norm(tex.udir), _norm(tex.vdir)
             us, vs = [_dot(v, ud) for v in verts], [_dot(v, vd) for v in verts]
-            U = _mul(ud, (tex.fit / (max(us) - min(us))) if tex.fit else s)
-            V = _mul(vd, (tex.fitv / (max(vs) - min(vs))) if tex.fitv else s)
-            origin = _add(_mul(ud, min(us)), _mul(vd, min(vs)))
-            if tex.margin:
-                origin = _sub(origin, _add(_mul(ud, tex.margin / _len(U)), _mul(vd, tex.margin / _len(V))))
+            m = tex.margin
+            ku = ((tex.fit - 2 * m) / (max(us) - min(us))) if tex.fit else s
+            kv = ((tex.fitv - 2 * m) / (max(vs) - min(vs))) if tex.fitv else s
+            U, V = _mul(ud, -ku), _mul(vd, -kv)
+            origin = _add(_mul(ud, min(us) - m / ku), _mul(vd, min(vs) - m / kv))
+            # keep the origin on the face's plane, as stock surfaces have it (an origin off the plane left one
+            # skybox wall smeared in game although its numbers were right)
+            origin = _add(origin, _mul(n, _dot(verts[0], n) - _dot(origin, n)))
         elif abs(n[2]) > 0.7:          # floor / ceiling / steep-free slope: project from above
             U, V = (s, 0, 0), (0, s, 0)
             if tex.rot90:

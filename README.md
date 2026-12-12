@@ -20,7 +20,7 @@ generation, different file formats). Two modules so far:
   binary packages.
 - **Map generation**: maps written as Python programs, built into playable `.ut2` files through UnrealEd.
 
-Made for Claude Code: the skills `/map-atlas` and `/map-gen` (`.claude/skills/`) walk an agent through both.
+Made for Claude Code: the skills `/map-atlas`, `/map-gen` and `/bot-film` (`.claude/skills/`) walk an agent through them.
 
 ## Map atlas
 

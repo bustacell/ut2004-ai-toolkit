@@ -14,5 +14,7 @@ Never mix UT99 code or data into this repo, and never point it at the UT99 repos
 - Static mesh triangles are stored clockwise: the cross product of (a, b, c) points into the mesh; use (a, c, b).
 - Map generation: `tools\mapgen\` and the `/map-gen` skill. UnrealEd is driven through its command bar
   (`UedWin.ps1`); use `PATHS DEFINE`, never `PATHS BUILD` (it can loop forever).
+- Bot footage: the `/bot-film` skill (director in ForgeCam `?ForgeFilm`, `Film-Map.ps1` records, `film_pick.py`
+  cuts a reel). Check every take for anything but the game before use: the recorder grabs a screen area.
 - Public edition: `tools\export_public.py <public clone> --commit` (see its docstring); `public\manifest.txt` and
   `public\overlay\` decide what goes out. Run `tools\check_private.py --dir` on the tree before every push.

@@ -6,7 +6,9 @@
 # The command file runs MAP IMPORT, MAP REBUILD, BSP REBUILD, PATHS DEFINE, LIGHT APPLY and MAP SAVE.
 # An UnrealEd that is already open stops the script: the import would replace whatever level is open there.
 param([Parameter(Mandatory)][string]$T3D, [Parameter(Mandatory)][string]$Map, [string]$Root,
-      [int]$TimeoutSec = 600)
+      [int]$TimeoutSec = 600, [string]$Pre)
+# -Pre <file>: UnrealEd commands run before the import (photo_scene.py writes one that imports its paint textures
+# into a package and saves it to Textures\, so the map can use them)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'UedWin.ps1')
 $repo = Split-Path (Split-Path $PSScriptRoot)
@@ -29,13 +31,14 @@ if ($out -match '\s') { throw "The UT2004 folder must not contain spaces for thi
 $work = Join-Path $repo 'output\mapgen'
 New-Item -ItemType Directory -Force $work | Out-Null
 $cmdFile = Join-Path $work "$Map.build.txt"
-Set-Content -LiteralPath $cmdFile -Encoding Ascii -Value @(
+$preLines = if ($Pre) { @(Get-Content -LiteralPath $Pre) } else { @() }
+Set-Content -LiteralPath $cmdFile -Encoding Ascii -Value @($preLines + @(
     "MAP IMPORT FILE=$t3dFull",
     'MAP REBUILD',
     'BSP REBUILD',
     'PATHS DEFINE',   # reachspecs between the placed nodes; PATHS BUILD would also place nodes itself and can loop
     'LIGHT APPLY',
-    "MAP SAVE FILE=$out")
+    "MAP SAVE FILE=$out"))
 if ($cmdFile -match '\s') { throw "The repository path must not contain spaces for this script: $cmdFile" }
 
 $start = Get-Date

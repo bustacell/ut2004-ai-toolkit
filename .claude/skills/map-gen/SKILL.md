@@ -37,3 +37,41 @@ stairs, lights, actors, world-aligned `Tex`). Materials use their full name, e.g
   `ucc editor.rebuild` skips .ut2 files. That is why the build goes through UnrealEd's command bar.
 - Paths with spaces break `FILE=`; the build script refuses them.
 - "Node side limit reached" warnings during the build are harmless.
+
+## Forge maps and camera checks
+
+- `Forge-Map.ps1` runs the whole chain for a generated map (forge.py, build, atlas, path_check, screenshots).
+- `Shoot-Map.ps1` joins as a spectator with the ForgeCam mutator (`Build-ForgeCam.ps1` copies it into the UT2004
+  `System` folder, a new file, nothing stock changed) and screenshots every Note with `Tag=ForgeCam`. A Note's Text
+  may carry `fov=NN` (horizontal degrees of a 4:3 frame) and `clean` (hide pickups for that shot). Without `-Bots`
+  it adds `?NumBots=0?MinPlayers=0`, else the game may fill the match with bots.
+- `Build-Map.ps1 -Pre <file>` runs UnrealEd commands before the import, e.g. `TEXTURE IMPORT ... PACKAGE=X` and
+  `OBJ SAVEPACKAGE PACKAGE=X FILE=...\Textures\X.utx` for textures drawn by code. The .utx ships with the map.
+
+## Photo to map (`photo_scene.py`)
+
+Rebuild the scene of one photo so an in-game shot from the same spot matches it.
+1. **Camera.** Find the two horizontal vanishing points from straight lines (OpenCV LSD, group by where they cross
+   the horizon). Level camera if verticals are vertical; the horizon row is the lens shift. f from
+   `(c - uA)(uB - c) = f^2`, yaw from the angle of one vanishing point. Eye height from something of known size
+   counted against the horizon (stair risers work well).
+2. **Scene file** (keep it next to the photo, not in Git if the photo is private): `CAMERA`, `build(s)` with boxes,
+   prisms, bars (sloped stringers, rails, pipes), meshes, lights, in metres of the room frame. Fit each object's
+   box to its outline in the photo by least squares on the projected bounding box (`Camera.project`).
+3. `photo_scene.py scene.py overlay photo.png out.png` draws the scene on the photo; iterate until it lines up.
+4. `photo_scene.py scene.py t3d out.t3d` writes the map, the hero Note and the paint textures' `-Pre` file; build,
+   shoot at `shot_size` (or the same aspect), then `compare photo.png shot.png out.png` for side by side, blend
+   and edge overlay.
+
+Traps:
+- The game's FOV is horizontal for 4:3 and wider windows see more (Hor+): set
+  `2*atan(tan(hfov/2) * (4/3) / aspect)` or the shot comes out ~12 % too small.
+- Generated photos are not perfectly consistent in perspective: fit per object, do not expect one model to explain
+  every pixel.
+- `bHidden` does not hide everything a weapon base spawns (its sparkle effect stays): keep weapon bases out of the
+  hero frustum.
+- Stock textures have almost no clean paint colours (yellow floor lines, olive, red): draw them as small textures.
+- Sky textures (SkyRenders) are clamped, and the engine samples BSP texels at `-((P - Origin) . U)`: point the
+  vectors against the image axes with the origin at the min corner. Keep the sky cube outside the map's x/y
+  footprint (BSP cuts split its faces and smear them) and place Sunlight inside the open room, not outside the
+  world.
