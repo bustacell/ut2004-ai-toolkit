@@ -35,7 +35,7 @@ TEAM = {0: (235, 72, 64), 1: (64, 140, 245), 2: (90, 200, 120), 3: (240, 200, 60
 COL = dict(weapon=(250, 250, 250), health=(92, 220, 140), armor=(250, 196, 70), ammo=(150, 170, 200),
            powerup=(236, 92, 220), teleporter=(120, 230, 255), jumppad=(255, 150, 60), lift=(180, 200, 255),
            path=(110, 200, 255), route=(255, 255, 255), node=(170, 240, 120), objective=(255, 214, 90),
-           vehicle=(200, 214, 232))
+           vehicle=(200, 214, 232), adrenaline=(120, 235, 225))
 WEAPON_NAMES = {'shockrifle': 'SHOCK', 'supershockrifle': 'INSTAGIB', 'ut_flakcannon': 'FLAK', 'ut_eightball': 'ROCKETS',
                 'sniperrifle': 'SNIPER', 'pulsegun': 'PULSE', 'ripper': 'RIPPER', 'ut_biorifle': 'BIO',
                 'minigun2': 'MINIGUN', 'warheadlauncher': 'REDEEMER', 'enforcer': 'ENFORCER', 'chainsaw': 'CHAINSAW',
@@ -415,7 +415,7 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
     for a, b in atlas.get('onslinks', []):
         if here(a[2]) or here(b[2]):
             sheet.line([view(a[:2]), view(b[:2])], COL['node'], 5 * u, 0.55, dash=(22 * u, 12 * u))
-    order = ['jumppad', 'teleporter', 'ammo', 'health', 'armor', 'powerup', 'turret', 'vehicle', 'weapon', 'spawn',
+    order = ['jumppad', 'teleporter', 'ammo', 'adrenaline', 'health', 'armor', 'powerup', 'turret', 'vehicle', 'weapon', 'spawn',
              'dompoint', 'bomb', 'goal', 'objective', 'node', 'core', 'flag']
     for t in sorted((t for t in atlas['things'] if t['cat'] in order), key=lambda t: order.index(t['cat'])):
         if not here(t['loc'][2]):
@@ -486,6 +486,10 @@ def draw_thing(sheet, t, c, view, u, labels, here):
     elif cat == 'ammo':
         r = 4.5 * u
         sheet.poly([(x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r)], COL['ammo'], INK, 1.2 * u, 0.9)
+    elif cat == 'adrenaline':  # a small pill
+        r = 4 * u
+        sheet.poly([(x - 2 * r, y - r), (x + 2 * r, y - r), (x + 2 * r, y + r), (x - 2 * r, y + r)], COL['adrenaline'],
+                   INK, 1.2 * u, 0.9)
     elif cat == 'powerup':
         sheet.circle(c, 22 * u, None, COL['powerup'], 1.6 * u, 0.6)
         sheet.poly(star(c, 15 * u, 6.5 * u), COL['powerup'], INK, 1.6 * u)
@@ -590,20 +594,32 @@ def draw_panel(sheet, atlas, lev, levels, W, H, panel, m, u, view, overview, pat
 
     # level stack diagram
     if len(levels) > 1:
+        # bars spaced by the real height of each level (median floor height), at least one bar apart, with the height
+        # above the lowest level in metres (52.5 uu = 1 m)
+        zs = []
+        for lv in levels:
+            fz = sorted(f['z'] for f in atlas['floors'] if lv['z0'] <= f['z'] < lv['z1'])
+            zs.append(fz[len(fz) // 2] if fz else (zs[-1] if zs else 0.0))
+        bw, bh, skew = panel * 0.55, 30 * u, 26 * u
+        span = max(1.0, zs[-1] - zs[0])
+        room = (len(levels) - 1) * 70 * u          # vertical room for the whole stack
+        tops = [0.0]
+        for i in range(1, len(levels)):
+            gap = max(bh + 8 * u, room * (zs[i] - zs[i - 1]) / span)
+            tops.append(tops[-1] + gap)
         for i in range(len(levels) - 1, -1, -1):
             active = overview or levels[i] is lev
-            bw, bh = panel * 0.55, 30 * u
-            yy = y + (len(levels) - 1 - i) * (bh + 12 * u)
-            skew = 26 * u
+            yy = y + tops[-1] - tops[i]
             P = [(px + skew, yy), (px + bw + skew, yy), (px + bw, yy + bh), (px, yy + bh)]
             sheet.poly(P, (214, 176, 112) if active else (34, 48, 70), (120, 140, 170), 1.2 * u)
-            sheet.text((px + bw + skew + 16 * u, yy + bh / 2), levels[i]['name'].upper(), 17 * u,
+            label = levels[i]['name'].upper() + (f'   +{(zs[i] - zs[0]) / 52.5:.0f} M' if i else '')
+            sheet.text((px + bw + skew + 16 * u, yy + bh / 2), label, 17 * u,
                        EDGE if active else (110, 126, 150), 'lm', 'bold' if active else 'normal', 1.0, 0.15)
-        y += len(levels) * (30 * u + 12 * u) + 40 * u
+        y += tops[-1] + bh + 52 * u
 
     # legend
     rows = [('weapon', 'WEAPON'), ('health', 'HEALTH  ·  KEG'), ('armor', 'ARMOR  ·  PADS  ·  BELT'),
-            ('ammo', 'AMMO'), ('powerup', 'POWER-UP'), ('spawn', 'PLAYER START'), ('teleporter', 'TELEPORTER'),
+            ('ammo', 'AMMO'), ('adrenaline', 'ADRENALINE'), ('powerup', 'POWER-UP'), ('spawn', 'PLAYER START'), ('teleporter', 'TELEPORTER'),
             ('jumppad', 'JUMP PAD'), ('lift', 'LIFT'), ('core', 'POWER CORE'), ('node', 'POWER NODE  ·  LINK'),
             ('vehicle', 'VEHICLE'), ('turret', 'TURRET'), ('bomb', 'BALL SPAWN'), ('goal', 'BALL GOAL'),
             ('dompoint', 'DOMINATION POINT'), ('objective', 'OBJECTIVE (ORDER)')]

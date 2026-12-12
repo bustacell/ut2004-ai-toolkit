@@ -14,6 +14,7 @@ import argparse
 import json
 import math
 import os
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -181,13 +182,13 @@ def read_map(path, inst=None, cuts=None):
             walls.append(dict(v=v))
 
     meshes = MeshCache(inst, pkg)
-    things, movers, navpts, info, setups = [], [], {}, {}, []
+    things, movers, navpts, info, setups, blockers = [], [], {}, {}, [], []
     stats = dict(adrenaline=0, staticMeshActors=0, terrainQuads=0)
     for e in pkg.exports:
         cls = pkg.class_name(e)
         if e['size'] <= 0 or cls.lower() in NAV_SKIP:
             continue
-        if cls not in ('StaticMeshActor', 'TerrainInfo', 'LevelInfo', 'Mover', 'ONSPowerLinkOfficialSetup',
+        if cls not in ('StaticMeshActor', 'TerrainInfo', 'LevelInfo', 'Mover', 'BlockingVolume', 'ONSPowerLinkOfficialSetup',
                        'ONSPowerLinkCustomSetup') and not category(cls) \
                 and 'Nav' not in cls and 'Path' not in cls and 'Spot' not in cls and 'Lift' not in cls \
                 and cls not in ('PlayerStart', 'InventorySpot', 'JumpSpot', 'AIMarker', 'Door'):
@@ -195,6 +196,11 @@ def read_map(path, inst=None, cuts=None):
         try:
             props, _ = pkg.props(e)
         except Exception:  # noqa: BLE001
+            continue
+        if cls == 'BlockingVolume':
+            b = wall_blocker(pkg, props)
+            if b:
+                blockers.append(b)
             continue
         if cls == 'ONSPowerLinkOfficialSetup' or cls == 'ONSPowerLinkCustomSetup':
             setups.append(dict(name=e['name'], links=[[s.get('BaseNode'), n]
@@ -241,7 +247,6 @@ def read_map(path, inst=None, cuts=None):
             continue
         if cat == 'adrenaline':
             stats['adrenaline'] += 1
-            continue
         label = cls
         if cls == 'xWeaponBase':
             label = props.get('@WeaponType') or 'Weapon'
@@ -303,8 +308,9 @@ def read_map(path, inst=None, cuts=None):
                 links.append([s, t, p.get('reachFlags', 0), p.get('Distance', 0)])
 
     marks = [t['loc'] for t in things] + [p['loc'] for p in navpts.values()]
+    floors = cut_blockers(floors, blockers)
     floors = standable(floors, marks)
-    floors = playable_floors(floors, marks)
+    floors = playable_floors(floors, marks, blockers=blockers)
     allv = [p for f in floors for p in f['v']]
     bounds = [min(p[i] for p in allv) for i in range(3)] + [max(p[i] for p in allv) for i in range(3)]
     levels = split_levels(floors, cuts)
@@ -314,6 +320,76 @@ def read_map(path, inst=None, cuts=None):
                 notes=notes, bounds=bounds, levels=levels, floors=floors, walls=walls, things=things,
                 movers=movers, nav=dict(points=navpts, links=links, pruned=pruned),
                 onslinks=onslinks, linkSetups=[dict(name=s['name'], links=s['links']) for s in setups])
+
+
+def wall_blocker(pkg, props):
+    """Footprint (shapely polygon), z0, z1 of a BlockingVolume that is an invisible wall for players: it blocks pawns
+    (no class filter, or xPawn/Pawn among BlockedClasses) and is thin (narrowest side <= 96 uu) and at least 96 uu
+    high. Thick volumes are left alone: maps lay them over stairs as smooth ramps, and those floors are walkable."""
+    if props.get('bClassBlocker'):
+        bc = props.get('BlockedClasses')
+        if not (isinstance(bc, tuple) and bc[0] == 'array'):
+            return None
+        r = ue2pkg.Reader(pkg.data, bc[1])
+        names = [pkg.path_of(r.idx()).lower() for _ in range(r.idx())]
+        if not any(n.endswith('pawn') for n in names):
+            return None
+    ref = props.get('Brush')
+    if not isinstance(ref, int) or ref <= 0:
+        return None
+    try:
+        _, r = pkg.props(pkg.exports[ref - 1])
+        box = struct.unpack_from('<6f', pkg.data, r.p)          # Model bounds come first after the properties
+    except Exception:  # noqa: BLE001
+        return None
+    from shapely.geometry import MultiPoint
+    f = ue2geo.transform(props)
+    W = [f((x, y, z)) for x in (box[0], box[3]) for y in (box[1], box[4]) for z in (box[2], box[5])]
+    foot = MultiPoint([(p[0], p[1]) for p in W]).convex_hull
+    if foot.geom_type != 'Polygon':
+        return None
+    rect = foot.minimum_rotated_rectangle
+    c = list(rect.exterior.coords)
+    sides = sorted(math.dist(c[i], c[i + 1]) for i in range(2))
+    z0, z1 = min(p[2] for p in W), max(p[2] for p in W)
+    if sides[0] > 96 or z1 - z0 < 96:
+        return None
+    return foot, z0, z1
+
+
+def cut_blockers(floors, blockers):
+    """Cut wall-blocker footprints out of the floors they stand on (blocker bottom near the floor, covering standing
+    height), so rooms closed off by invisible walls become separate islands; playable_floors then drops the ones
+    without items or navigation points."""
+    if not blockers:
+        return floors
+    from shapely.geometry import Polygon
+    out = []
+    for f in floors:
+        hits = [b for b in blockers if b[1] <= f['z'] + 64 and b[2] >= f['z'] + 48]
+        if not hits:
+            out.append(f)
+            continue
+        pg = Polygon([(x, y) for x, y, _ in f['v']])
+        cut = [b[0] for b in hits if pg.intersects(b[0])]
+        if not cut or not pg.is_valid:
+            out.append(f)
+            continue
+        rest = pg
+        for c in cut:
+            rest = rest.difference(c)
+        # height of the new vertices from the face's plane
+        (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = f['v'][0], f['v'][1], f['v'][2]
+        ux, uy, uz, vx, vy, vz = x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0
+        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+
+        def zat(x, y):
+            return z0 - (nx * (x - x0) + ny * (y - y0)) / nz if abs(nz) > 1e-9 else f['z']
+        for g in (rest.geoms if hasattr(rest, 'geoms') else [rest]):
+            if g.geom_type == 'Polygon' and g.area > 16:
+                v = [[x, y, zat(x, y)] for x, y in list(g.exterior.coords)[:-1]]
+                out.append(dict(f, v=v))
+    return out
 
 
 def standable(floors, marks, reach=900.0, below=48.0, above=420.0):

@@ -40,7 +40,8 @@ THING_LONG = {'minihealthpack': ('Health Vial (+5)', ''), 'healthcharger': ('Hea
               'supershieldpack': ('Super Shield Pack (+100)', '+100 SHIELD'),
               'udamagecharger': ('Damage Amplifier', 'DAMAGE AMP'), 'udamagepack': ('Damage Amplifier', 'DAMAGE AMP'),
               'teleporter': ('Teleporter', ''), 'onsteleportpad': ('Teleport Pad', ''),
-              'utjumppad': ('Jump Pad', ''), 'xbombspawn': ('Ball Spawn', 'BALL')}
+              'utjumppad': ('Jump Pad', ''), 'xbombspawn': ('Ball Spawn', 'BALL'),
+              'adrenalinepickup': ('Adrenaline', '')}
 FEATURED = {'dm-rankin': 1, 'ctf-faceclassic': 2, 'ons-torlan': 3, 'dm-deck17': 4, 'br-colossus': 5,
             'as-convoy': 6, 'dom-access': 7}
 

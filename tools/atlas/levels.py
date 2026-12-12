@@ -80,7 +80,7 @@ def auto_cuts(floors, bin_size, min_gap, min_share, max_levels):
     return sorted(z for _, z in cands[:max_levels - 1])
 
 
-def playable_floors(floors, marks, reach=320.0, zreach=400.0):
+def playable_floors(floors, marks, reach=320.0, zreach=400.0, blockers=()):
     """Drop floor islands nobody plays on (skybox floors, closed-off build leftovers): connected groups of floor
     polygons (touching, or a step apart) that have no item, start or navigation point near them."""
     from shapely.geometry import Point, Polygon
@@ -88,7 +88,11 @@ def playable_floors(floors, marks, reach=320.0, zreach=400.0):
     geoms = []
     for f in floors:
         try:
-            geoms.append(Polygon([(x, y) for x, y, _ in f['v']]).buffer(24))
+            g = Polygon([(x, y) for x, y, _ in f['v']]).buffer(24)
+            for foot, z0, z1 in blockers:      # invisible walls keep the rooms on both sides apart
+                if z0 <= f['z'] + 64 and z1 >= f['z'] + 48 and g.intersects(foot):
+                    g = g.difference(foot.buffer(26))  # the same margin as the floor buffer
+            geoms.append(g)
         except Exception:
             geoms.append(Polygon())
     tree = STRtree(geoms)
