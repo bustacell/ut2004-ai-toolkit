@@ -1,5 +1,8 @@
 # UT2004 AI Toolkit
 
+> **New here? Read [START-HERE.md](START-HERE.md)**: from zero to your first UT2004 floor plan in about 15 minutes,
+> no coding needed.
+>
 > **Download:** the [latest release](../../releases/latest) has the whole toolkit as one ZIP (a new one is published
 > with every update), or clone the repository.
 >
@@ -20,13 +23,17 @@ generation, different file formats). Two modules so far:
   binary packages.
 - **Map generation**: maps written as Python programs, built into playable `.ut2` files through UnrealEd.
 
-Made for Claude Code: the skills `/map-atlas`, `/map-gen` and `/bot-film` (`.claude/skills/`) walk an agent through them.
+Made for Claude Code: the skills `/start`, `/map-atlas`, `/map-gen` and `/bot-film` (`.claude/skills/`) walk an agent through them.
+
+**New to coding agents?** Follow [START-HERE.md](START-HERE.md): install Python and Claude Code, open this folder
+and type `/start`. The agent checks your setup and draws your first floor plan with you. `python tools/start.py`
+runs the same check without an agent.
 
 ## Map atlas
 
 ```powershell
-python -m pip install numpy pillow shapely
-copy config.example.json config.json      # set ut2004Root
+python -m pip install -r requirements.txt
+python tools\start.py --game C:\Games\UT2004   # writes ut2004Root into config.json
 python tools\atlas\atlas_read.py DM-Rankin output\atlas\DM-Rankin\DM-Rankin.atlas.json
 python tools\atlas\atlas_draw.py output\atlas\DM-Rankin\DM-Rankin.atlas.json output\atlas\DM-Rankin --paths
 python tools\atlas\map_atlas.py --all                 # every playable map of the install (about 20 minutes)

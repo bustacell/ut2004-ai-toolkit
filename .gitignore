@@ -6,3 +6,4 @@ logs/
 __pycache__/
 *.pyc
 private-terms.txt
+config.json.bak
