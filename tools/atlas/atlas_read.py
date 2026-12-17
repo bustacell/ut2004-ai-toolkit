@@ -162,10 +162,29 @@ def terrain_faces(inst, pkg, e, props, floors, step=1):
             slope = span / max(d, 1.0)
             if slope > 1.0:  # steeper than 45 degrees: a cliff, not a floor
                 continue
+            # tq: which terrain quad this is, so standable() can follow walkable terrain (removed before the JSON)
             floors.append(dict(v=q, z=sum(zs) / 4, slope=round(1 - 1 / math.sqrt(1 + slope * slope), 3),
-                               src='terrain'))
+                               src='terrain', tq=(e['name'], i // step, j // step)))
             n += 1
     return n
+
+
+HAZARD_WORDS = ('lava', 'magma')
+MAX_MOVER_SPAN = 6000.0   # no door or lift is this wide
+
+
+def mover_span(mv):
+    xs = [p[0] for p in mv['poly']]
+    ys = [p[1] for p in mv['poly']]
+    return max(max(xs) - min(xs), max(ys) - min(ys)) if xs else 0.0
+
+
+def is_hazard(pkg, mat):
+    """True for a surface whose material is named after lava or magma: deadly, so never a floor."""
+    if not mat:
+        return False
+    name = (pkg.path_of(mat) or '').lower()
+    return any(w in name for w in HAZARD_WORDS)
 
 
 def read_map(path, inst=None, cuts=None):
@@ -176,6 +195,8 @@ def read_map(path, inst=None, cuts=None):
         if flags & (PF.PF_INVISIBLE | PF.PF_FAKEBACKDROP | PF.PF_PORTAL | PF.PF_NOTSOLID):
             continue
         v = [list(map(float, p)) for p in pts]
+        if n[2] >= FLOOR_NZ and is_hazard(pkg, mat):
+            continue   # a lava lake is not a floor (CTF-Magma: 20000 uu sheets that swamp the plan)
         if n[2] >= FLOOR_NZ:
             floors.append(dict(v=v, z=sum(p[2] for p in v) / len(v), slope=round(1.0 - n[2], 3), src='bsp'))
         elif abs(n[2]) < FLOOR_NZ:
@@ -236,6 +257,10 @@ def read_map(path, inst=None, cuts=None):
         yaw = (props.get('Rotation') or [0, 0, 0])[1]
         if cls == 'Mover':
             mv = mover_shape(meshes, props)
+            if mv and mover_span(mv) > MAX_MOVER_SPAN:
+                # rotating sky and cloud rings are movers too (CTF-Magma: 36000 uu wide, far above the map)
+                notes.append(f'mover {e["name"]} left out: {round(mover_span(mv))} uu wide, scenery')
+                mv = None
             if mv:
                 mv['name'] = e['name']
                 movers.append(mv)
@@ -308,6 +333,8 @@ def read_map(path, inst=None, cuts=None):
                 links.append([s, t, p.get('reachFlags', 0), p.get('Distance', 0)])
 
     marks = [t['loc'] for t in things] + [p['loc'] for p in navpts.values()]
+    movers, gone = parked_scenery(movers, marks)
+    notes += [f'mover {n} left out: stays in place and nobody stands near it (scenery)' for n in gone]
     floors = cut_blockers(floors, blockers)
     floors = standable(floors, marks)
     floors = playable_floors(floors, marks, blockers=blockers)
@@ -392,6 +419,32 @@ def cut_blockers(floors, blockers):
     return out
 
 
+def parked_scenery(movers, marks, reach=900.0, below=48.0, above=420.0):
+    """Movers without position keyframes never travel: they are scenery (CTF-Maul: ships turning high above the
+    map). Keep one only if some item or navigation point stands on or near it, like standable() does for mesh
+    floors."""
+    from shapely.geometry import Point, Polygon
+    keep, gone = [], []
+    for mv in movers:
+        # rotating movers count as parked too (CTF-Maul's ships turn in place); a swinging door has marks next to it
+        z0 = mv.pop('_z0', mv['z'])
+        if mv['travel'] or mv['lift']:
+            keep.append(mv)
+            continue
+        try:
+            geom = Polygon([(p[0], p[1]) for p in mv['poly']]).buffer(0)
+        except Exception:  # noqa: BLE001
+            keep.append(mv)
+            continue
+        # anyone from just below its bottom to a jump above its top counts (doors stand on the floor next to marks)
+        z1 = mv['z']
+        if any(z0 - below <= m[2] <= z1 + above and geom.distance(Point(m[0], m[1])) <= reach for m in marks):
+            keep.append(mv)
+        else:
+            gone.append(mv['name'])
+    return keep, gone
+
+
 def standable(floors, marks, reach=900.0, below=48.0, above=420.0):
     """Static mesh and terrain faces count as floor only where the bots or items say people stand: some navigation
     point or item within `reach` (horizontally) whose height is between just below the face and a jump above it.
@@ -400,10 +453,13 @@ def standable(floors, marks, reach=900.0, below=48.0, above=420.0):
     from shapely.geometry import Point
     from shapely.strtree import STRtree
     if not marks:
+        for f in floors:
+            f.pop('tq', None)
         return floors
     pts = [Point(m[0], m[1]) for m in marks]
     tree = STRtree(pts)
     out = []
+    terrain, seeds = [], set()
     for f in floors:
         # BSP faces are big polygons (a whole room floor): measure from the polygon, not its centre, and reach
         # further, since UT2004 maps place fewer path nodes in BSP rooms than around mesh clutter
@@ -420,11 +476,46 @@ def standable(floors, marks, reach=900.0, below=48.0, above=420.0):
         else:
             geom = Point(sum(p[0] for p in f['v']) / len(f['v']), sum(p[1] for p in f['v']) / len(f['v']))
         z = f['z']
+        if f.get('src') == 'terrain':
+            # terrain: a candidate if some mark within the long reach stands at its height; a seed if one stands
+            # within the normal reach. Kept are the candidates that walkable terrain joins to a seed (below)
+            ok = [geom.distance(pts[int(j)]) for j in tree.query(geom.buffer(r))
+                  if z - below <= marks[int(j)][2] <= z + above]
+            ok = [d for d in ok if d <= r]
+            if ok:
+                terrain.append(f)
+                if min(ok) <= reach:
+                    seeds.add(f['tq'])
+            continue
         for j in tree.query(geom.buffer(r)):
             m = marks[int(j)]
             if z - below <= m[2] <= z + above and geom.distance(pts[int(j)]) <= r:
                 out.append(f)
                 break
+    out += walkable_terrain(terrain, seeds)
+    return out
+
+
+def walkable_terrain(terrain, seeds):
+    """Terrain quads joined to a seed quad (someone stands near it) through neighbouring candidate quads. Cliffs
+    steeper than 45 degrees and holes are no quads at all, so hills outside the arena that only a raised perch
+    looks at (DM-TokaraForest) stay out, while long walkable slopes between items (AS-Glacier) stay in."""
+    have = {}
+    for f in terrain:
+        have.setdefault(f['tq'], []).append(f)
+    todo = [t for t in seeds if t in have]
+    seen = set(todo)
+    while todo:
+        name, i, j = todo.pop()
+        for n in ((name, i + 1, j), (name, i - 1, j), (name, i, j + 1), (name, i, j - 1)):
+            if n in have and n not in seen:
+                seen.add(n)
+                todo.append(n)
+    out = []
+    for t in seen:
+        for f in have[t]:
+            f.pop('tq', None)
+            out.append(f)
     return out
 
 
@@ -447,8 +538,9 @@ def mover_shape(meshes, props):
         return None
     travel = [props.get(f'KeyPos[{i}]') for i in range(1, 8) if props.get(f'KeyPos[{i}]')]
     lift = any(abs(t[2]) > 48 and abs(t[2]) > math.hypot(t[0], t[1]) for t in travel)
+    # _z0 (bottom) is for parked_scenery, not the JSON
     return dict(cls='Mover', poly=[list(c) for c in hull.exterior.coords], z=max(p[2] for p in W), travel=travel,
-                lift=lift)
+                lift=lift, _z0=min(p[2] for p in W))
 
 
 def link_teleporters(things):
