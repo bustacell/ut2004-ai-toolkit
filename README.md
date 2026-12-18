@@ -24,6 +24,7 @@ generation, different file formats). Two modules so far:
 - **Map generation**: maps written as Python programs, built into playable `.ut2` files through UnrealEd.
 
 Made for Claude Code: the skills `/start`, `/map-atlas`, `/map-gen` and `/bot-film` (`.claude/skills/`) walk an agent through them.
+Also works with **Codex** ([AGENTS.md](AGENTS.md), skills in `.agents/skills/`): type `$start`.
 
 **New to coding agents?** Follow [START-HERE.md](START-HERE.md): install Python and Claude Code, open this folder
 and type `/start`. The agent checks your setup and draws your first floor plan with you. `python tools/start.py`
