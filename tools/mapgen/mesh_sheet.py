@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 r"""Contact sheet of stock static meshes: each mesh drawn shaded from a 3/4 view with its pivot (white dot), +X axis
 (red), +Y (green), +Z (blue) and its bounding box in the caption, so a generator knows how a mesh stands and where
 its pivot is before it places one.
@@ -16,6 +17,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'atlas'))
 import ue2geo  # noqa: E402
 import ue2pkg  # noqa: E402
@@ -27,7 +30,7 @@ YAW, PITCH = math.radians(-35), math.radians(28)
 def install():
     root = os.path.dirname(os.path.dirname(HERE))
     with open(os.path.join(root, 'config.json')) as f:
-        return ue2pkg.Install(json.load(f)['ut2004Root'])
+        return ue2pkg.Install(toolkit.root(json.load(f)))
 
 
 def load(inst, path):

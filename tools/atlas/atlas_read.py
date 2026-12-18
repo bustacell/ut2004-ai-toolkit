@@ -1,10 +1,11 @@
-r"""Read everything a map atlas needs from a compiled UT2004 map (.ut2): walkable floors (level BSP, static meshes,
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
+r"""Read everything a map atlas needs from a compiled UT2003 or UT2004 map (.ut2): walkable floors (level BSP, static meshes,
 terrain), walls, items, spawns, flags, teleporters, jump pads, lifts, and the bots' path network. Writes one JSON
 file in the same format as the UT99 toolkit's atlas, so the same drawing code and website can use it.
 
   python tools\atlas\atlas_read.py DM-Rankin out\DM-Rankin.atlas.json [--levels auto|z1,z2,...]
 
-Floors: a visible surface or triangle whose normal points up by at least FLOOR_NZ (45 degrees). In UT2004 most of a
+Floors: a visible surface or triangle whose normal points up by at least FLOOR_NZ (45 degrees). In these games most of a
 map's shape is static meshes, so those are read too (only actors that block players: bCollideActors and
 bBlockActors not switched off). Terrain (TerrainInfo) heightmaps are read as a grid of quads.
 Things: actors sorted by class (CATS); weapon bases name their weapon in WeaponType.
@@ -18,6 +19,8 @@ import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, HERE)
 import ue2geo  # noqa: E402
 import ue2pkg  # noqa: E402
@@ -343,7 +346,7 @@ def read_map(path, inst=None, cuts=None):
     levels = split_levels(floors, cuts)
     if meshes.missing:
         notes.append('static meshes not read: ' + ', '.join(sorted(meshes.missing)[:10]))
-    return dict(map=os.path.splitext(os.path.basename(path))[0], game='UT2004', info=info, stats=stats,
+    return dict(map=os.path.splitext(os.path.basename(path))[0], game=toolkit.NAME, info=info, stats=stats,
                 notes=notes, bounds=bounds, levels=levels, floors=floors, walls=walls, things=things,
                 movers=movers, nav=dict(points=navpts, links=links, pruned=pruned),
                 onslinks=onslinks, linkSetups=[dict(name=s['name'], links=s['links']) for s in setups])
@@ -462,7 +465,7 @@ def standable(floors, marks, reach=900.0, below=48.0, above=420.0):
     terrain, seeds = [], set()
     for f in floors:
         # BSP faces are big polygons (a whole room floor): measure from the polygon, not its centre, and reach
-        # further, since UT2004 maps place fewer path nodes in BSP rooms than around mesh clutter
+        # further, since UT2003/UT2004 maps place fewer path nodes in BSP rooms than around mesh clutter
         bsp = f.get('src') == 'bsp'
         # open terrain (Onslaught) has path nodes thousands of units apart
         r = reach * (1.5 if bsp else 3.5 if f.get('src') == 'terrain' else 1.0)
@@ -568,9 +571,9 @@ def main(argv=None):
     ap.add_argument('map')
     ap.add_argument('out')
     ap.add_argument('--levels', default='auto')
-    ap.add_argument('--root', help='UT2004 folder (default: config.json ut2004Root)')
+    ap.add_argument('--root', help=f'{toolkit.NAME} folder (default: config.json {toolkit.ROOT_KEY})')
     a = ap.parse_args(argv)
-    root = a.root or load_config().get('ut2004Root')
+    root = a.root or toolkit.root(load_config())
     inst = ue2pkg.Install(root) if root else None
     path = inst.find_map(a.map) if inst else a.map
     cuts = None if a.levels == 'auto' else [float(x) for x in a.levels.split(',')]

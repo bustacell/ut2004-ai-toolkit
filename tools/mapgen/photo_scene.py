@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Photo to map: rebuild the scene of one photo so that an in-game screenshot from the same spot matches it.
 
 The scene is written in metres in a "room frame": origin on the floor below the camera, +X and +Y along the room's
@@ -20,6 +21,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, HERE)
 from t3d import Map, Tex  # noqa: E402
 
@@ -214,7 +217,7 @@ def overlay(scene, photo, out):
     im.save(out)
 
 
-def to_t3d(scene, out, S=100.0, title='Photo Map', author='UT2004 AI Toolkit photo-to-map', description=''):
+def to_t3d(scene, out, S=100.0, title='Photo Map', author=f'{toolkit.NAME} AI Toolkit photo-to-map', description=''):
     """Room metres -> Unreal units (S per metre). Subtractive parts first (CSG order), then additive ones."""
     m = Map(title, author, (2, 6), description=description)
     W = lambda p: (p[0] * S, p[1] * S, p[2] * S)
@@ -371,7 +374,7 @@ def main():
         if getattr(mod, 'PAINTS', None):
             import json
             with open(os.path.join(os.path.dirname(HERE), '..', 'config.json')) as fh:
-                root = json.load(fh)['ut2004Root']
+                root = toolkit.root(json.load(fh))
             pre = paint_package(mod, os.path.join(os.path.dirname(os.path.abspath(a[2])), 'paint'), root)
             print('paint textures: Build-Map.ps1 -Pre', pre)
     elif a[1] == 'compare':

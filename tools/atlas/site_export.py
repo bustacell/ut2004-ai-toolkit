@@ -1,15 +1,16 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 r"""Export atlas results as website data, in the same layout as the UT99 AI Toolkit's Map Atlas website:
 
-  python tools\atlas\site_export.py output\atlas output\site\map-atlas-ut2004 [--toolkit "ut2004-ai-toolkit v1.0.0"]
+  python tools\atlas\site_export.py output\atlas output\site\map-atlas-ut2004 [--toolkit "ut2004-ai-toolkit v1.0.0"]  (UT2003: ...-ut2003)
 
 writes  <out>\data\catalog.json   (one entry per map: names, stats, thumbnail outline and marks, SVG list)
         <out>\data\maps\<id>.json (detail: levels with outlines, merged floors, things, movers, nav, ONS links)
         <out>\svg\<id>\all.svg, L1.svg, ...  (the drawn sheets)
 
-Same field names as the UT99 site, so its page code works. UT2004 additions: things with c = core, node, vehicle,
+Same field names as the UT99 site, so its page code works. UT2003/UT2004 additions: things with c = core, node, vehicle,
 turret, goal, bomb, objective, controlpoint (domination points); `onsLinks` (power node links of the default
-setup, pairs of [x, y, z]); catalog counts vehicles, nodes; `game` = "UT2004".
-Floors: the thousands of triangles of a UT2004 map are merged per level and 24 uu height band, simplified by 4 uu,
+setup, pairs of [x, y, z]); catalog counts vehicles, nodes; `game` = "UT2004" or "UT2003".
+Floors: the thousands of triangles of a UT2003/UT2004 map are merged per level and 24 uu height band, simplified by 4 uu,
 and cut into hole-free pieces (the site fills each floor polygon), so a map has hundreds of floor polygons.
 """
 import argparse
@@ -21,6 +22,8 @@ import shutil
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, HERE)
 
 UU_PER_M = 52.5
@@ -263,7 +266,7 @@ def export_map(atlas_path, sheet_dir, out):
     if info.get('IdealPlayerCountMin') or info.get('IdealPlayerCountMax'):
         players = f"{info.get('IdealPlayerCountMin', '?')}-{info.get('IdealPlayerCountMax', '?')}"
     area = sum(lv['areaM2'] for lv in levels)
-    detail = dict(id=mid, name=name, game='UT2004', mode=mode, collection=collection, esutRank=None, esutMatches=None,
+    detail = dict(id=mid, name=name, game=toolkit.NAME, mode=mode, collection=collection, esutRank=None, esutMatches=None,
                   title=info.get('Title', name), author=info.get('Author', ''), players=players,
                   song=info.get('Song', ''), songId=info.get('Song', ''), ang=round(ang, 4),
                   bounds=[round(v) for v in b], dims=[round(b[3] - b[0]), round(b[4] - b[1]), round(b[5] - b[2])],
@@ -279,7 +282,7 @@ def export_map(atlas_path, sheet_dir, out):
     wl = sorted({WEAPON_LONG.get(w.lower(), w) for t in atlas['things'] if t['cat'] == 'weapon'
                  for w in (t.get('locker') or ([] if t['cls'].lower() == 'weaponlocker' else [t['cls']]))})
     pl = sorted({'Damage Amplifier' for t in atlas['things'] if t['cat'] == 'powerup'})
-    entry = dict(id=mid, name=name, game='UT2004', mode=mode, collection=collection, esutRank=None, esutMatches=None,
+    entry = dict(id=mid, name=name, game=toolkit.NAME, mode=mode, collection=collection, esutRank=None, esutMatches=None,
                  title=detail['title'], author=detail['author'], players=players, song=detail['song'],
                  levels=nlev, dims=detail['dims'], areaM2=area, floors=len(floors), weapons=n('weapon'),
                  weaponList=wl, powerupList=pl, health=n('health'), armor=n('armor'), ammo=n('ammo'),
@@ -298,7 +301,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('atlas_dir')
     ap.add_argument('out')
-    ap.add_argument('--toolkit', default='ut2004-ai-toolkit')
+    ap.add_argument('--toolkit', default=f'{toolkit.GAME}-ai-toolkit')
     ap.add_argument('--only', nargs='*', help='map names to export (default: every map in atlas_dir)')
     a = ap.parse_args(argv)
     import datetime
@@ -317,7 +320,7 @@ def main(argv=None):
                   things=sum(e['thingsTotal'] for e in entries), weapons=sum(e['weapons'] for e in entries),
                   navLinks=sum(e['navLinks'] for e in entries), svgs=sum(len(e['svgs']) for e in entries),
                   esut=0, vehicles=sum(e['vehicles'] for e in entries))
-    cat = dict(generated=datetime.date.today().isoformat(), toolkit=a.toolkit, game='UT2004', totals=totals,
+    cat = dict(generated=datetime.date.today().isoformat(), toolkit=a.toolkit, game=toolkit.NAME, totals=totals,
                maps=entries)
     os.makedirs(os.path.join(a.out, 'data'), exist_ok=True)
     json.dump(cat, open(os.path.join(a.out, 'data', 'catalog.json'), 'w'), separators=(',', ':'))

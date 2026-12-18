@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Level split and floor-island filter, shared with the UT99 toolkit atlas (same algorithm, same JSON)."""
 
 def split_levels(floors, cuts=None, bin_size=32.0, min_gap=96.0, min_share=0.004, max_levels=6):

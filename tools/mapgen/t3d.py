@@ -1,4 +1,5 @@
-"""UT2004 map generator library: convex CSG brushes with world-aligned texturing, primitives and actors -> .t3d text
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
+"""UT2003/UT2004 map generator library: convex CSG brushes with world-aligned texturing, primitives and actors -> .t3d text
 for UnrealEd 3 (Unreal Engine 2). Ported from the UT99 AI Toolkit's t3d.py: the UE2 T3D brush format is the same
 (Begin Brush / PolyList / Polygon with Origin, Normal, TextureU, TextureV, Vertex), materials are named with their full
 path (Package.Group.Name), and LevelInfo takes IdealPlayerCountMin/Max and DefaultGameType.

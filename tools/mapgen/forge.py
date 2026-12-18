@@ -1,4 +1,5 @@
-r"""Forge: generate a complete UT2004 deathmatch map from a seed and a theme (layout, architecture, static meshes,
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
+r"""Forge: generate a complete UT2003/UT2004 deathmatch map from a seed and a theme (layout, architecture, static meshes,
 lights, fog, items, player starts, bot paths, camera viewpoints).
 
   python tools\mapgen\forge.py DM-Forge-Name [--seed 7] [--rooms 7] [--theme foundry] [--title "Name"]

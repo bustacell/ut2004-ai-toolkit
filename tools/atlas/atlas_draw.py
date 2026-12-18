@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 r"""Draw map atlas sheets (top-down orthographic floor plans) from atlas_read.py JSON, as PNG and SVG.
 
   python tools\atlas\atlas_draw.py out\ONS-Torlan.atlas.json out\atlas\ [--width 4096] [--paths] [--routes trails.json]
@@ -22,10 +23,13 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, HERE)
 
-GAME = 'ut2004'
-ATLAS_HEADER = 'UT2004 MAP ATLAS'
+GAME = toolkit.GAME
+ATLAS_HEADER = f'{toolkit.NAME.upper()} MAP ATLAS'
+UE2 = ('ut2003', 'ut2004')
 
 FONT_FILES = ['bahnschrift.ttf', 'DejaVuSans.ttf', 'arial.ttf']
 FONT_SVG = "Bahnschrift, 'DIN Alternate', 'Barlow Semi Condensed', 'Segoe UI', sans-serif"
@@ -49,7 +53,7 @@ POWERUP_NAMES = {'udamage': 'DAMAGE AMP', 'ut_invisibility': 'INVISIBILITY', 'ut
                  'ut_shieldbelt': 'SHIELD BELT', 'ut_stealth': 'STEALTH'}
 ARMOR_NAMES = {'ut_shieldbelt': 'BELT', 'armor2': 'ARMOR', 'thighpads': 'PADS'}
 
-# UT2004 names (weapon bases carry the weapon class in WeaponType)
+# UT2003/UT2004 names (weapon bases carry the weapon class in WeaponType)
 WEAPON_NAMES.update({'linkgun': 'LINK', 'minigun': 'MINIGUN', 'rocketlauncher': 'ROCKETS', 'flakcannon': 'FLAK',
                      'sniperrifle': 'LIGHTNING', 'classicsniperrifle': 'SNIPER', 'biorifle': 'BIO',
                      'redeemer': 'REDEEMER', 'onsgrenadelauncher': 'GRENADES', 'onsavril': 'AVRIL',
@@ -427,7 +431,7 @@ def symbol_spec(t, game=GAME):
             return ('wpn_flak', (255, 171, 56), 15.5, 'FLAK CANNON', 23, False)
         if cls in ('rocketlauncher', 'ut_eightball', 'eightball'):
             return ('wpn_rocket', (255, 94, 94), 16.0, 'ROCKET LAUNCHER', 24, False)
-        if cls == 'sniperrifle' and game == 'ut2004':
+        if cls == 'sniperrifle' and game in UE2:
             return ('wpn_lightning', (92, 232, 255), 16.0, 'LIGHTNING GUN', 25, False)
         if cls in ('classicsniperrifle', 'sniperrifle', 'rifle'):
             return ('wpn_sniper', (232, 241, 255), 15.5, 'SNIPER RIFLE', 25, False)
@@ -482,11 +486,11 @@ def symbol_spec(t, game=GAME):
 
     if cat == 'armor':
         if cls in ('supershieldcharger', 'supershieldpack', 'ut_shieldbelt', 'shieldbelt'):
-            nm = '+100 SHIELD' if game == 'ut2004' else 'SHIELD BELT'
+            nm = '+100 SHIELD' if game in UE2 else 'SHIELD BELT'
             return ('arm_super', (255, 209, 71), 16.0, nm, 41, False)
         if cls == 'thighpads':
             return ('arm_pads', (230, 184, 76), 13.5, 'THIGH PADS', 43, False)
-        nm = '+50 SHIELD' if game == 'ut2004' else 'BODY ARMOR'
+        nm = '+50 SHIELD' if game in UE2 else 'BODY ARMOR'
         return ('arm_shield', (250, 196, 70), 14.0, nm, 42, False)
 
     if cat == 'powerup':

@@ -1,10 +1,11 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Highlight reel from bot-match takes (Film-Map.ps1): find the director's hard cuts, score every shot frame by frame
 and cut the best window of the best shots into one reel.
 
     python tools/mapgen/film_pick.py out_reel.mp4 take1.mp4 [take2.mp4 ...] [--seconds 70] [--clip 4.5]
 
 Shots: the director's log (<take>.cuts.txt, game seconds) is matched to the hard cuts seen in the video (game time
-runs 1.1x faster than real time in UT2004, the offset is found by search); without a log, detected cuts are used.
+runs 1.1x faster than real time in UT2003 and UT2004, the offset is found by search); without a log, detected cuts are used.
 Score per frame (on a 320x180 copy): detail (edge density) + action (bright saturated pixels: muzzle flashes, shock
 beams, explosions, blood) + motion inside the shot, minus "wall": the share of the frame that is blurry (low
 Laplacian), which is what a wall or pillar right in front of the camera looks like. Windows where a wall fills much

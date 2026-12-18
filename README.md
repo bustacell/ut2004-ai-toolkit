@@ -83,6 +83,23 @@ so `Build-Map.ps1` starts UnrealEd, sends `EXEC <command file>` to the command b
 window messages (no mouse or keyboard), waits for the saved map and closes the editor. The command file imports
 the `.t3d` and runs CSG, BSP, `PATHS DEFINE` and lighting. UnrealEd must be closed before a build.
 
+## Characters and maps to Blender (glTF)
+
+`tools\unrealizer.py` exports characters (with skeleton and every animation) and whole maps of your own UT2004 install
+to glTF, which Blender and most 3D programs open. It runs [Unrealizer](https://github.com/urpackage-org/Unrealizer), a
+separate GPL-3.0 program by other authors that is not part of this toolkit: download its Windows `.zip` from its
+releases page, unpack it anywhere and set `"unrealizer"` in `config.json` to the path of `unrealizer.exe`.
+
+```
+python tools\unrealizer.py check
+python tools\unrealizer.py list characters
+python tools\unrealizer.py character MercMaleA --preview
+python tools\unrealizer.py map DM-Rankin --preview
+```
+
+Files go to `output\unrealizer\`; `--preview` also renders a still with Blender (`"blender"` in `config.json`). The
+exports are made from the game's own assets: keep them for your own projects, never commit or publish them.
+
 ## Not done yet
 
 - Level split tuning for UT2004 maps (stacked rooms that are one level, terrain maps).

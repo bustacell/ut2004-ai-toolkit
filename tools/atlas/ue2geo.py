@@ -1,7 +1,10 @@
-"""Geometry of a UT2004 map: the level BSP, static meshes (in the map or in StaticMeshes\\*.usx) and terrain.
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
+"""Geometry of a UT2003 or UT2004 map: the level BSP, static meshes (in the map or in StaticMeshes\\*.usx) and terrain.
 
-Layouts (package version 127/128, worked out on the stock maps and cross-checked: every surface normal equals its
-node plane, every node's vertices are in range, every static mesh's index count equals its sections' triangles):
+Layouts (UT2003 packages are version 120 (retail) and 121 (patch/bonus maps); UT2004 is 127/128. Worked out on the
+stock maps and cross-checked: every surface normal equals its node plane, every node's vertices are in range and
+lie on that plane, every static mesh's index count equals its sections' triangles). UT2003 nodes carry 16 more
+bytes right after ExclusiveSphereBound (zero in every stock map); everything else below is the same in both games:
 
 Model (after the empty property list):
   BoundingBox (2 vectors + valid byte) + BoundingSphere (vector + radius)        41 bytes
@@ -39,12 +42,13 @@ def read_model(pkg, exp):
     points = [struct.unpack_from('<3f', d, r.p + 12 * i) for i in range(npt)]
     r.p += 12 * npt
     nodes = []
+    extra = 16 if pkg.ver < 123 else 0  # UT2003 (120/121): 16 more bytes after ExclusiveSphereBound
     for _ in range(r.idx()):
         r.p += 25
         vp, surf = r.idx(), r.idx()
         for _ in range(5):
             r.idx()
-        r.p += 18
+        r.p += 18 + extra
         n = r.u8()
         r.p += 20
         nodes.append((vp, surf, n))

@@ -1,4 +1,5 @@
-r"""Learn from the stock maps what a good-looking UT2004 map is made of: for every map, the materials of its BSP
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
+r"""Learn from the stock maps what a good-looking UT2003/UT2004 map is made of: for every map, the materials of its BSP
 surfaces (by area, split into floor / wall / ceiling), the static meshes it places (count, scale, bounding box), its
 lights (colour, brightness, radius) and its zone settings (ambient light, distance fog). The generator's themes are
 picked from this catalog instead of guessed, so a theme uses materials and meshes that already belong together.
@@ -15,6 +16,8 @@ import sys
 from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'atlas'))
 import ue2geo  # noqa: E402
 import ue2pkg  # noqa: E402
@@ -136,7 +139,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     root = os.path.dirname(os.path.dirname(HERE))
     with open(os.path.join(root, 'config.json')) as f:
-        inst = ue2pkg.Install(json.load(f)['ut2004Root'])
+        inst = ue2pkg.Install(toolkit.root(json.load(f)))
     if a.maps:
         paths = [inst.find_map(m) for m in a.maps.split(',')]
     else:

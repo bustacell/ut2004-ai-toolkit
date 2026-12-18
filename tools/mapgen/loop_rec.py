@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Record what the speakers play (WASAPI loopback) until a stop file appears. Used by Film-Map.ps1 -Sound.
 
     python tools/mapgen/loop_rec.py out.wav stopfile

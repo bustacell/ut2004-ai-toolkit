@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Forge layout: a deathmatch floor plan as rooms on several heights joined by corridors (with ramps), with loops.
 
 The plan is pure data (no brushes): Room and Corridor records in Unreal units. forge_build.py turns it into

@@ -1,8 +1,9 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Read Unreal Engine 2 packages (UT2004 / UT2003: .ut2 maps, .usx static meshes, .utx textures, .u code).
 
 Only reading. Gives the name, import and export tables, full object paths, and the tagged property list of an
-export. The header, name, import and export tables have the same layout as UT99 (version 128 for UT2004, 119-ish for
-UT2003); what differs between the engines is the native data that follows the properties of geometry objects
+export. The header, name, import and export tables have the same layout as UT99 (version 120/121 for UT2003, 127/128
+for UT2004); what differs between the engines is the native data that follows the properties of geometry objects
 (Model, StaticMesh, Texture), which the readers in this folder handle.
 """
 import os
@@ -288,7 +289,7 @@ def name_array(pkg, val):
 
 
 class Install:
-    """Every package of one UT2004 install by lower-case name (System, Maps, StaticMeshes, Textures, Sounds, ...)."""
+    """Every package of one UT2003 or UT2004 install by lower-case name (System, Maps, StaticMeshes, Textures, Sounds, ...)."""
     DIRS = ('Maps', 'StaticMeshes', 'Textures', 'System', 'Sounds', 'Animations', 'Music')
     EXTS = ('.ut2', '.usx', '.utx', '.u', '.uax', '.ukx', '.ogg')
 

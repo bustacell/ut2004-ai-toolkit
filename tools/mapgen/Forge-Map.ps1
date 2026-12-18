@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 # Generate, build and check a forge map in one go: forge.py -> Build-Map.ps1 (UnrealEd) -> map atlas with bot
 # paths -> path_check.py -> Shoot-Map.ps1 (camera tour, optional bot match) -> contact sheet.
 #   .\tools\mapgen\Forge-Map.ps1 -Map DM-Forge-Name [-Seed 7] [-Rooms 7] [-Theme foundry] [-Spec spec.json]

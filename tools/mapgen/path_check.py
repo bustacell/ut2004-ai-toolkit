@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 r"""Check the bot path network of a built map: is every navigation point (path nodes, items, player starts) in one
 strongly connected network? Reads the atlas JSON (tools\atlas\map_atlas.py <Map> --paths writes it).
 

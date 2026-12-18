@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Forge themes: which stock materials, meshes, light colours and fog a generated map uses.
 
 Picked from the stock maps (kit_survey.py: materials by area, meshes by count, light colours, fog) and checked by
@@ -8,6 +9,12 @@ floor, ceiling (lists: one entry per room style), corridor_*, trim (horizontal b
 slab_side, pit_floor, hazard. Mesh roles name stock static meshes; the builder reads their bounding boxes from the
 game files and places them by those (pivots differ from mesh to mesh).
 """
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools: toolkit.py
+import toolkit  # noqa: E402
+
 HA = 'HumanoidArchitecture.'
 HH = 'HumanoidHardware.'
 
@@ -52,7 +59,7 @@ THEMES = {
         pit=dict(hue=8, sat=40, bright=160),
         fog=dict(color=(70, 62, 50), start=600, end=7500),
         ambient=dict(bright=10, hue=150, sat=170),
-        song='KR-RobotFactory',
+        song=toolkit.get('forgeSong', 'KR-RobotFactory'),  # per game: toolkit.json
         # skybox: the four sides in clockwise order, roof, floor; rooms with an open sky (courtyards) and the sun
         sky=dict(sides=['SkyRenders.ElecFields.EFnorthb', 'SkyRenders.ElecFields.EFeastb',
                         'SkyRenders.ElecFields.EFsouthb', 'SkyRenders.ElecFields.EFwestb'],

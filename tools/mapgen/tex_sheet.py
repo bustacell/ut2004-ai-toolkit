@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 r"""Contact sheet of stock textures (DXT1/3/5, RGBA8, G16/L8 decoded; shaders shown through their Diffuse texture),
 so a theme's materials can be chosen by how they look, and a photo can be matched to stock materials.
 
@@ -16,6 +17,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))  # tools folder: toolkit.py
+import toolkit  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'atlas'))
 import ue2geo  # noqa: E402
 import ue2pkg  # noqa: E402
@@ -27,7 +30,7 @@ TEXF_P8, TEXF_DXT1, TEXF_RGB8, TEXF_RGBA8, TEXF_DXT3, TEXF_DXT5, TEXF_L8, TEXF_G
 def install():
     root = os.path.dirname(os.path.dirname(HERE))
     with open(os.path.join(root, 'config.json')) as f:
-        return ue2pkg.Install(json.load(f)['ut2004Root'])
+        return ue2pkg.Install(toolkit.root(json.load(f)))
 
 
 def _565(c):
