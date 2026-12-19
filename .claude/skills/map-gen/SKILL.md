@@ -38,6 +38,16 @@ stairs, lights, actors, world-aligned `Tex`). Materials use their full name, e.g
 - Paths with spaces break `FILE=`; the build script refuses them.
 - "Node side limit reached" warnings during the build are harmless.
 
+## Capture the flag, sculpture, weak fill light
+
+- `flag_base(team, x, y, floor)` and `start(x, y, floor, yaw, team=0|1)` make a CTF map; every start needs its team.
+  Name it `CTF-...`, pass `game='xGame.xCTFGame'` to the level, test with `-Game XGame.xCTFGame`.
+- `mesh('Package.Group.Mesh', loc, rot, scale)` places stock sculpture. UnrealEd must load the package before the
+  import: write `meshes_pre(<game folder>)` to a file and pass it to `Build-Map.ps1 -Pre`, or the mesh stays empty.
+- `ambient(12)` lifts corners no light reaches. Without it a closed hall has black faces; with many strong lights
+  instead, the bright stone burns out.
+- A film camera's `fov=NN` is the horizontal angle of a 4:3 frame: 73.7 gives 90 degrees on a 16:9 window.
+
 ## Forge maps and camera checks
 
 - `Forge-Map.ps1` runs the whole chain for a generated map (forge.py, build, atlas, path_check, screenshots).

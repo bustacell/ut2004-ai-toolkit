@@ -48,6 +48,23 @@ THING_LONG = {'minihealthpack': ('Health Vial (+5)', ''), 'healthcharger': ('Hea
 FEATURED = {'dm-rankin': 1, 'ctf-faceclassic': 2, 'ons-torlan': 3, 'dm-deck17': 4, 'br-colossus': 5,
             'as-convoy': 6, 'dom-access': 7}
 
+if toolkit.GAME == 'ut3':
+    WEAPON_LONG.update({'sniperrifle': 'Sniper Rifle', 'stinger': 'Stinger Minigun', 'avril': 'Longbow AVRiL',
+                        'enforcer': 'Enforcer'})
+    THING_LONG = {'healthvial': ('Health Vial (+5)', ''), 'mediumhealth': ('Health Pack (+25)', ''),
+                  'superhealth': ("Big Keg O' Health (+100)", 'KEG'), 'shieldbelt': ('Shield Belt (+100)', 'BELT'),
+                  'vest': ('Body Armor (+50)', 'VEST'), 'thighpads': ('Thigh Pads (+30)', 'PADS'),
+                  'helmet': ('Helmet (+20)', 'HELMET'), 'udamage': ('Damage Amplifier', 'DAMAGE AMP'),
+                  'berserk': ('Berserk', 'BERSERK'), 'invisibility': ('Invisibility', 'INVISIBILITY'),
+                  'invulnerability': ('Invulnerability', 'INVULNERABILITY'), 'jumpboots': ('Jump Boots', 'JUMP BOOTS'),
+                  'slowfield': ('Slow Field', 'SLOW FIELD'), 'teleporter': ('Teleporter', ''),
+                  'teleportercustommesh': ('Teleporter', ''), 'onslaughtnodeteleporter': ('Node Teleporter', ''),
+                  'jumppad': ('Jump Pad', ''), 'deployableshapedcharge': ('Shaped Charge', ''),
+                  'deployablespiderminetrap': ('Spider Mine Trap', ''), 'deployableempmine': ('EMP Mine', ''),
+                  'deployableslowvolume': ('Stasis Field', ''), 'deployablexrayvolume': ('X-Ray Field', ''),
+                  'deployablelinkgenerator': ('Link Station', '')}
+    FEATURED = {'dm-deck': 1, 'ctf-coret': 2, 'war-torlan': 3, 'dm-heatray': 4, 'vctf-suspense': 5}
+
 
 def map_id(name):
     return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
@@ -160,8 +177,11 @@ def thing_entry(t):
         long, short = ['Red Power Core', 'Blue Power Core'][t.get('team', 0) % 2], 'CORE'
     elif cat == 'goal':
         long, short = ['Red Ball Goal', 'Blue Ball Goal'][t.get('team', 0) % 2], 'GOAL'
+    elif cat == 'orb':
+        long, short = 'Orb Spawner', 'ORB'
     elif cat == 'node':
-        long, short = 'Power Node', 'NODE'
+        lb = t.get('label', '')   # UT3 names its nodes; a Countdown Node is not a power node
+        long, short = (lb if 'Node' in lb else f'{lb} Node') if lb else 'Power Node', 'NODE'
     elif cat == 'dompoint':
         long, short = 'Domination Point ' + t.get('label', ''), t.get('label', '')
     elif cat in ('vehicle', 'turret'):
@@ -281,7 +301,8 @@ def export_map(atlas_path, sheet_dir, out):
         return sum(1 for t in atlas['things'] if t['cat'] in cats)
     wl = sorted({WEAPON_LONG.get(w.lower(), w) for t in atlas['things'] if t['cat'] == 'weapon'
                  for w in (t.get('locker') or ([] if t['cls'].lower() == 'weaponlocker' else [t['cls']]))})
-    pl = sorted({'Damage Amplifier' for t in atlas['things'] if t['cat'] == 'powerup'})
+    pl = sorted({THING_LONG[t['cls'].lower()][0] if toolkit.GAME == 'ut3' and t['cls'].lower() in THING_LONG
+                 else 'Damage Amplifier' for t in atlas['things'] if t['cat'] == 'powerup'})
     entry = dict(id=mid, name=name, game=toolkit.NAME, mode=mode, collection=collection, esutRank=None, esutMatches=None,
                  title=detail['title'], author=detail['author'], players=players, song=detail['song'],
                  levels=nlev, dims=detail['dims'], areaM2=area, floors=len(floors), weapons=n('weapon'),
@@ -291,8 +312,9 @@ def export_map(atlas_path, sheet_dir, out):
                  objectives=n('objective', 'core', 'node', 'dompoint', 'goal', 'bomb'), vehicles=n('vehicle'),
                  turrets=n('turret'), nodes=n('node'), thingsTotal=len(things), navNodes=len(nodes),
                  navLinks=len(edges), hasRedeemer=any(t['cls'].lower() == 'redeemer' for t in atlas['things']),
-                 hasUDamage=n('powerup') > 0,
-                 hasBelt=any(t['cls'].lower() in ('supershieldcharger', 'supershieldpack') for t in atlas['things']),
+                 hasUDamage=(any(t['cls'].lower() == 'udamage' for t in atlas['things']) if toolkit.GAME == 'ut3'
+                             else n('powerup') > 0),
+                 hasBelt=any(t['cls'].lower() in ('supershieldcharger', 'supershieldpack', 'shieldbelt') for t in atlas['things']),
                  featured=FEATURED.get(mid, 99), svgs=svgs, thumb=thumb(atlas, ang, None))
     return entry
 

@@ -21,12 +21,16 @@ PATH, Python with `opencv-python` and `numpy`. UT2004.ini and User.ini stay unto
    The game window takes the screen for the whole take and quits by itself; tell the user, and that the screen must
    stay unlocked with nothing in front of the window (the recorder grabs that screen area). Record 2-3 takes.
    Add `-Sound` for the game's own sound (see Traps).
-   Output: `output\mapgen\film\<Map>\take-<time>.mp4` + `.cuts.txt` (every cut: game seconds, bot, shot type).
+   Output: `output\mapgen\film\<Map>\take-<time>.mp4` + `.cuts.txt` (every cut: game seconds, bot, shot type;
+   every kill: `ForgeFilm kill <seconds> <killer|victim|off> <killer> > <victim>`, where the third word says whether
+   the bot on camera made the kill, died, or the kill happened elsewhere).
+   `-KeepRaw` keeps the raw MKV/WAV too. They always stay when a take went wrong; `Complete-Take.ps1` finishes them.
 3. **Check the takes** before anything else: pull a frame every few seconds into a contact sheet and look at it
    (start, middle, the last seconds). A take must show only the game.
 4. **Reel.** `python tools\mapgen\film_pick.py reel.mp4 take1.mp4 take2.mp4 --seconds 60 --clip 4.5`
    Writes the reel (1920x1080, 60 fps, fades) and `reel_sheet.png` (middle frame of every clip). Look at the sheet;
-   rerun with other takes or settings if clips show walls or nothing happening.
+   rerun with other takes or settings if clips show walls or nothing happening. Kills on camera raise a clip's score
+   (`--kill 0.6`; 0 = judge by the picture only), so fights and double kills come first.
 
 ## Director (ForgeCam URL options)
 
@@ -52,12 +56,24 @@ and on both sides of a corner, or the curve cuts through walls. Start it on a ph
 
 ## Traps
 
+- After an update of the toolkit, rebuild ForgeCam (`Build-ForgeCam.ps1`): an old `ForgeCam.u` logs no kills.
+- The game's process can live on for ten seconds and more after its window closed. The recorder therefore stops when the
+  WINDOW goes, not the process; otherwise the take ends with the desktop.
+- ffmpeg exits with 0 even when its input breaks off early. `Complete-Take.ps1` compares length, size and sound with the
+  raw recording and decodes the MP4 before it deletes anything.
+- The picker says "not certain" when it cannot match the log to the video (very short takes, few cuts): it then uses the
+  cuts it sees and ignores the kills. Takes of two minutes and more match reliably.
 - UT2004 game time runs 1.1x faster than real time (TimeDilation): 180 game seconds are about 164 s of video. The
   recorder uses wall-clock timestamps and a constant 60 fps, so takes play at true speed; the picker matches the log
   to the video with that factor.
-- gdigrab manages only ~40 fps on a 1600x900 game window; ddagrab (Desktop Duplication) holds 60. It records the
-  SCREEN area, so the script moves the window to the top edge (the taskbar would cover its bottom) and stops ffmpeg
-  the moment the game quits. A locked screen gives no video (the script stops with an error).
+- The recorder is gfxcapture (ffmpeg 8 or newer): it records the game's own window, so a pop-up or another window on
+  the desktop never lands in a take. A locked screen or a minimized game gives no video (the script stops with an
+  error). Record with nothing else running: a render or an editor in the background costs half the frames.
+- **Smooth takes on a slow PC:** `-Speed 0.25` runs the game at a quarter of its speed while it is recorded, so no picture
+  is missed. Then `ffmpeg -i take.mp4 -vf "setpts=0.25*PTS,fps=60" -an smooth.mp4`, or keep it as slow motion. A live
+  flight at full speed had a third of its pictures twice. `-Skill 7` is Godlike.
+- The whole window must be on the screen: what hangs over the edge is recorded as an old, frozen picture. On a 1920x1080
+  screen use at most `-Width 1824 -Height 1026`.
 - Game sound: add `-Sound` (needs `pip install soundcard`). `loop_rec.py` records what the default output device
   plays (WASAPI loopback) and the script lines it up with the video by wall clock. The loopback hears the output
   AFTER volume and mute: a muted or turned-down device records silence or mush, so the game must really play (a

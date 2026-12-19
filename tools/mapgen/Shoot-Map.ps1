@@ -53,7 +53,10 @@ $py = @"
 import sys
 from PIL import Image
 for src, dst in zip(sys.argv[1::2], sys.argv[2::2]):
-    Image.open(src).convert('RGB').save(dst)
+    try:
+        Image.open(src).convert('RGB').save(dst)
+    except OSError:                     # the game quit while it still wrote the last picture
+        print('skipped an unfinished picture:', dst)
 "@
 $pairs = @()
 for ($i = 0; $i -lt $shots.Count; $i++) {

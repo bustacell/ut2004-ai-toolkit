@@ -2,7 +2,7 @@
 """Highlight reel from bot-match takes (Film-Map.ps1): find the director's hard cuts, score every shot frame by frame
 and cut the best window of the best shots into one reel.
 
-    python tools/mapgen/film_pick.py out_reel.mp4 take1.mp4 [take2.mp4 ...] [--seconds 70] [--clip 4.5]
+    python tools/mapgen/film_pick.py out_reel.mp4 take1.mp4 [take2.mp4 ...] [--seconds 70] [--clip 4.5] [--kill 0.6]
 
 Shots: the director's log (<take>.cuts.txt, game seconds) is matched to the hard cuts seen in the video (game time
 runs 1.1x faster than real time in UT2003 and UT2004, the offset is found by search); without a log, detected cuts are used.
@@ -10,8 +10,11 @@ Score per frame (on a 320x180 copy): detail (edge density) + action (bright satu
 beams, explosions, blood) + motion inside the shot, minus "wall": the share of the frame that is blurry (low
 Laplacian), which is what a wall or pillar right in front of the camera looks like. Windows where a wall fills much
 of the frame are dropped.
+Kills: when the log lists them ("ForgeFilm kill", newer ForgeCam) and could be matched to the video, every kill made
+by the bot on camera adds --kill to a window's score and its death a third of that, so fights win over pretty walks
+and double kills over single ones. Kills away from the camera count nothing. --kill 0 judges by the picture only.
 Writes the reel (1920x1080, 60 fps, short fades) and <reel>_sheet.png with the middle frame of every clip.
-No sound: the takes have none.
+The reel has the game's sound when every picked take has it.
 """
 import argparse
 import json
@@ -22,9 +25,13 @@ import sys
 import cv2
 import numpy as np
 
+GAME_SPEED = 1.1     # game seconds per real second in UT2003 and UT2004
+
 
 def analyse(path):
     cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        raise SystemExit(f'cannot open {path}')
     fps = cap.get(cv2.CAP_PROP_FPS) or 60
     prev = None
     rows = []
@@ -46,6 +53,8 @@ def analyse(path):
         prev = g.astype(np.int16)
         rows.append((detail, action, diff, wall))
     cap.release()
+    if not rows:
+        raise SystemExit(f'no readable picture in {path}')
     return fps, np.array(rows)
 
 
@@ -61,35 +70,78 @@ def shots(diffs, fps, cut=28.0):
     return bounds
 
 
+def read_log(path):
+    """(cut times, [(kill time, 'killer' | 'victim')]) from a .cuts.txt: seconds since rolling, kills on camera only."""
+    with open(path, 'rb') as fh:
+        raw = fh.read()
+    # PowerShell writes UTF-8 (with or without BOM), or UTF-16 when the log was redirected with ">"
+    enc = 'utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+    cuts, kills = [], []
+    for line in raw.decode(enc, errors='replace').splitlines():
+        for key in ('cut', 'kill'):
+            _, found, rest = line.partition(f'ForgeFilm {key} ')
+            part = rest.split()
+            if not found or not part:
+                continue
+            try:
+                t = float(part[0])
+            except ValueError:
+                continue
+            if key == 'cut':
+                cuts.append(t)
+            elif len(part) > 1 and part[1] in ('killer', 'victim'):
+                kills.append((t, part[1]))
+    return cuts, kills
+
+
+def kill_bonus(kills, frames, fps, n, weight):
+    """Bonus for the n-frame window starting at each frame: the kills it shows, with 0.5 s before and after them."""
+    hit = np.zeros(frames + 1)
+    for f, who in kills:
+        if 0 <= f < frames:
+            hit[f] += weight if who == 'killer' else weight / 3
+    total = np.concatenate([[0], np.cumsum(hit)])
+    a = np.arange(max(0, frames - n + 1))
+    pad = min(int(0.5 * fps), (n - 1) // 2)
+    return total[a + n - pad] - total[a + pad]
+
+
 def log_cuts(take, diff, fps):
-    """Shot starts (frame indices) from the director's log, aligned to the video; None without a usable log."""
+    """(shot starts, kills) as frame indices from the director's log, aligned to the video; None without a usable log."""
     path = os.path.splitext(take)[0] + '.cuts.txt'
     if not os.path.exists(path):
         return None
-    times = []
-    for line in open(path, encoding='utf-8', errors='replace'):
-        if 'ForgeFilm cut ' in line:
-            try:
-                times.append(float(line.split('ForgeFilm cut ')[1].split()[0]))
-            except ValueError:
-                pass
+    times, kills = read_log(path)
     if len(times) < 3:
         return None
-    hard = np.flatnonzero(diff > 20) / fps
-    best = (0, 0, 0)
-    for dil in (1.0, 1.05, 1.1, 1.15):
-        for off in np.arange(0, 40, 1 / fps):
-            real = np.array(times) / dil + off
-            k = np.clip(np.searchsorted(hard, real), 1, max(1, hard.size - 1))
-            near = np.minimum(np.abs(hard[k - 1] - real), np.abs(hard[np.minimum(k, hard.size - 1)] - real))
-            hits = int((near < 1.5 / fps).sum()) if hard.size else 0
-            if hits > best[0]:
-                best = (hits, dil, off)
-    hits, dil, off = best
-    print(f'  log: {len(times)} cuts, {hits} matched (time x1/{dil}, offset {off:.2f} s)')
-    if hits < len(times) * 0.5:
+    times = np.array(times) / GAME_SPEED
+    # how much a frame stands out from its neighbours: a cut is one such frame, fast motion is many in a row
+    r = 8
+    near = np.lib.stride_tricks.sliding_window_view(np.pad(diff, r, mode='edge'), 2 * r + 1)
+    jump = np.clip(diff - np.median(near, axis=1), 0, 30)
+    # older ForgeCam logs cut their times down to 0.1 s: the real cut is up to that much later
+    tenths = np.allclose(times * GAME_SPEED * 10, np.round(times * GAME_SPEED * 10), atol=0.01)
+    reach = int(np.ceil((0.1 if tenths else 0.02) * fps)) + 1
+    best = np.max([np.concatenate([jump[k:], np.zeros(k)]) for k in range(reach + 1)], axis=0)
+    last = len(diff) / fps - times.max()
+    if last <= 0:
         return None
-    return [int(round((t / dil + off) * fps)) for t in times]
+    offs = np.arange(0, last, 1 / fps)
+    at = np.minimum(((times[None, :] + offs[:, None]) * fps).astype(int), len(diff) - 1)
+    fit = best[at].mean(axis=1)
+    k = int(fit.argmax())
+    off, hits = offs[k], int((best[at[k]] > 8).sum())
+    other = fit[np.abs(offs - off) > 0.3]
+    # sure only when most cuts are there and no other offset does nearly as well
+    sure = hits >= 0.6 * len(times) and (not other.size or fit[k] > 1.15 * other.max())
+    print(f'  log: {len(times)} cuts, {hits} matched (offset {off:.2f} s)' +
+          ('' if sure else ': not certain, using the cuts seen in the picture and no kills'))
+    if not sure:
+        return None
+    late = np.array([int(jump[f:f + reach + 1].argmax()) for f in at[k]])
+    starts = [int(f) for f in at[k] + late]
+    off += late[best[at[k]] > 8].min() / fps     # the search stops at the earliest fitting offset
+    return starts, [(int(round((t / GAME_SPEED + off) * fps)), who) for t, who in kills]
 
 
 def main():
@@ -99,7 +151,10 @@ def main():
     ap.add_argument('--seconds', type=float, default=70)
     ap.add_argument('--clip', type=float, default=4.5)
     ap.add_argument('--maxwall', type=float, default=0.20)
+    ap.add_argument('--kill', type=float, default=0.6, help='score bonus per kill on camera (0: off)')
     a = ap.parse_args()
+    if a.seconds <= 0 or a.clip <= 0:
+        ap.error('--seconds and --clip must be above 0')
 
     cands = []
     for t in a.takes:
@@ -107,7 +162,7 @@ def main():
         detail, action, diff, wall = m.T
         motion = np.where(diff > 28, 0, diff)          # motion inside a shot, not the cut itself
         score = 4 * detail + 25 * action + 0.08 * motion - 3.0 * wall
-        b = log_cuts(t, diff, fps) or shots(diff, fps)
+        b, kills = log_cuts(t, diff, fps) or (shots(diff, fps), [])
         b = [x for x in b if 0 <= x < len(m)]
         if not b:
             continue
@@ -118,14 +173,16 @@ def main():
             n = int(a.clip * fps)
             if s1 - s0 < int(2.2 * fps):
                 continue
-            n = min(n, s1 - s0)
+            n = max(1, min(n, s1 - s0))
             cs = np.convolve(score[s0:s1], np.ones(n) / n, mode='valid')
+            here = [(f - s0, who) for f, who in kills if s0 <= f < s1]
+            cs = cs + kill_bonus(here, s1 - s0, fps, n, a.kill)
             k = int(cs.argmax())
             w = wall[s0 + k:s0 + k + n]
             if (w > 0.4).mean() > a.maxwall:
                 continue
             cands.append((float(cs[k]), t, (s0 + k) / fps, n / fps, float(w.mean())))
-        print(f'{os.path.basename(t)}: {len(b) - 1} shots')
+        print(f'{os.path.basename(t)}: {len(b) - 1} shots, {sum(w == "killer" for _, w in kills)} kills on camera')
     cands.sort(reverse=True)
     pick, total = [], 0.0
     for c in cands:
@@ -133,6 +190,8 @@ def main():
             break
         pick.append(c)
         total += c[3]
+    if not pick:
+        raise SystemExit('no usable clips: record longer takes, or allow more wall with --maxwall')
     order = {t: i for i, t in enumerate(a.takes)}
     pick.sort(key=lambda c: (order[c[1]], c[2]))
     print(f'{len(pick)} clips, {total:.1f} s of {len(cands)} candidate shots')

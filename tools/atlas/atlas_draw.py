@@ -63,6 +63,21 @@ POWERUP_NAMES.update({'udamagecharger': 'DAMAGE AMP', 'udamagepack': 'DAMAGE AMP
 ARMOR_NAMES.update({'shieldcharger': '+50 SHIELD', 'shieldpack': '+50 SHIELD', 'supershieldcharger': '+100 SHIELD',
                     'supershieldpack': '+100 SHIELD'})
 
+# UT3 (atlas classes without their UTWeap_/UTPickupFactory_/UTVehicleFactory_ prefixes)
+UT3_POWERUPS = {'udamage': ('pwr_udamage', (236, 92, 220), 'DAMAGE AMP', 38.0),
+                'berserk': ('pwr_udamage', (255, 112, 72), 'BERSERK', 38.1),
+                'invulnerability': ('pwr_udamage', (255, 226, 110), 'INVULNERABILITY', 38.2),
+                'slowfield': ('pwr_udamage', (120, 170, 255), 'SLOW FIELD', 38.3)}
+UT3_VEHICLES = {  # label: (symbol, rank); the Necris vehicles share the shape of the Axon vehicle of the same role
+    'VIPER': ('veh_manta', 11.5), 'SCAVENGER': ('veh_scorpion', 12.5), 'STEALTHBENDER': ('veh_hellbender', 13.3),
+    'NIGHTSHADE': ('veh_hellbender', 13.5), 'NEMESIS': ('veh_goliath', 15.5), 'FURY': ('veh_raptor', 17.5),
+    'ERADICATOR': ('veh_spma', 18.5), 'DARKWALKER': ('veh_leviathan', 10.5)}
+NECRIS = (196, 148, 255)
+if GAME == 'ut3':
+    WEAPON_NAMES.update({'sniperrifle': 'SNIPER', 'stinger': 'STINGER', 'avril': 'AVRIL'})
+    POWERUP_NAMES.update({k: v[2] for k, v in UT3_POWERUPS.items()}, invisibility='INVISIBILITY', jumpboots='JUMP BOOTS')
+    ARMOR_NAMES.update({'shieldbelt': 'BELT', 'vest': 'VEST', 'helmet': 'HELMET'})
+
 
 def _fmt(v):
     s = f'{v:.1f}'
@@ -410,12 +425,45 @@ def _arc_pts(cx, cy, r, a0, a1, steps=12):
              cy + r * math.sin(a0 + (a1 - a0) * i / steps)) for i in range(steps + 1)]
 
 
+def symbol_spec_ut3(cat, cls, lbl):
+    """UT3's own items; None for everything that looks the same in the other games."""
+    if cat == 'weapon' and cls == 'stinger':
+        return ('wpn_minigun', (245, 223, 120), 15.5, 'STINGER', 27, False)
+    if cat == 'weapon' and cls == 'avril':
+        return ('wpn_avril', (255, 132, 75), 16.0, 'AVRIL', 29, False)
+    if cat == 'vehicle' and lbl in UT3_VEHICLES:
+        sym, rank = UT3_VEHICLES[lbl]
+        axon = lbl in ('STEALTHBENDER', 'ERADICATOR')
+        return (sym, (255, 190, 130) if axon else NECRIS, 19.5, lbl, rank, True)
+    if cat == 'turret':
+        return ('veh_turret', (255, 179, 102), 14.0, lbl or 'TURRET', 19.5, True)
+    if cat == 'powerup' and cls in UT3_POWERUPS:
+        sym, col, name, rank = UT3_POWERUPS[cls]
+        return (sym, col, 18.0, name, rank, False)
+    if cat == 'armor' and cls == 'helmet':
+        return ('arm_pads', (210, 214, 224), 12.5, 'HELMET', 43.5, False)
+    if cat == 'deployable':
+        return ('wpn_mines', (120, 230, 200), 15.5, 'DEPLOYABLE', 34, False)
+    if cat == 'orb':
+        return ('obj_bomb', (132, 235, 255), 18.0, 'ORB SPAWNER', 5, False)
+    if cat == 'node' and 'COUNTDOWN' in lbl:
+        return ('obj_node', (255, 209, 102), 21.0, 'COUNTDOWN NODE', 2.5, False)
+    if cat == 'objective':
+        return ('obj_as', (62, 230, 168), 17.0, 'BARRICADE' if 'BARRICADE' in lbl else 'OBJECTIVE', 7, False)
+    return None
+
+
 def symbol_spec(t, game=GAME):
     """Return (sym_key, color_rgb, radius_u, legend_label, sort_rank, oriented) for a thing dict."""
     cat = (t.get('cat') or '').lower()
     cls = (t.get('cls') or '').lower()
     lbl = (t.get('label') or '').upper()
     tm = t.get('team', 0)
+
+    if game == 'ut3':
+        spec = symbol_spec_ut3(cat, cls, lbl)
+        if spec:
+            return spec
 
     if cat == 'weapon':
         if t.get('locker') or cls == 'weaponlocker':
@@ -908,7 +956,7 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
     labels = []
     legend_map = {}  # dedup key -> (sort_rank, sym_key, color, legend_label, badge)
     order = ['jumppad', 'teleporter', 'ammo', 'adrenaline', 'health', 'armor', 'powerup', 'turret', 'vehicle',
-             'weapon', 'spawn', 'dompoint', 'controlpoint', 'bomb', 'goal', 'objective', 'node', 'core', 'flag']
+             'weapon', 'deployable', 'spawn', 'dompoint', 'controlpoint', 'bomb', 'orb', 'goal', 'objective', 'node', 'core', 'flag']
     for t in sorted((t for t in atlas['things'] if t['cat'] in order), key=lambda t: order.index(t['cat'])):
         if not here(t['loc'][2]):
             continue
@@ -919,7 +967,7 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
         if sym_key in ('obj_core', 'obj_flag', 'obj_goal', 'nav_spawn'):
             dedup = sym_key
             leg_col = TEAM[0] if sym_key != 'nav_spawn' else TEAM[0]
-        elif sym_key == 'wpn_generic':
+        elif sym_key == 'wpn_generic' or GAME == 'ut3':  # UT3: several items share a symbol shape
             dedup = (sym_key, leg_lbl)
             leg_col = col
         else:

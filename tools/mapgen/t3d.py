@@ -62,6 +62,7 @@ class Map:
         self.counts = {}
         self.brush_n = 0
         self.level_props = {}
+        self.meshes = set()
         # builder brush (Actors(1)) must come first and is never applied
         self._brushes = []
         self._actors = []
@@ -311,6 +312,32 @@ class Map:
             p["LightEffect"] = effect
         p.update(extra)
         return self.actor("Light", loc, **p)
+
+    def mesh(self, name, loc, rot=(0, 0, 0), scale=1.0, collide=True):
+        """Stock static mesh, name 'Package.Group.Mesh'; rot in degrees (pitch, yaw, roll). The editor must load the
+        package before the import: put meshes_pre() into the file for Build-Map.ps1 -Pre."""
+        self.meshes.add(name.split('.')[0])
+        props = dict(StaticMesh=f"StaticMesh'{name}'", DrawScale=f"{scale:.6f}")
+        if not collide:
+            props.update(bCollideActors="False", bBlockActors="False", bBlockKarma="False")
+        return self.actor("StaticMeshActor", loc, [a * 65536 / 360 % 65536 for a in rot], **props)
+
+    def meshes_pre(self, root):
+        """Editor commands that load every static mesh package used by mesh(); root = the game folder."""
+        return "".join(f"OBJ LOAD FILE={root}\\StaticMeshes\\{p}.usx PACKAGE={p}\n" for p in sorted(self.meshes))
+
+    def flag_base(self, team, x, y, floor, yaw=0):
+        """Flag base of a CTF map (game='xGame.xCTFGame'): team 0 red, 1 blue; yaw in degrees."""
+        return self.actor(("xRedFlagBase", "xBlueFlagBase")[team], (x, y, floor + 50), (0, yaw * 65536 / 360 % 65536, 0))
+
+    def start(self, x, y, floor, yaw=0, team=None):
+        """Player start; a CTF map needs team 0 / 1 on every start. yaw in degrees."""
+        props = {} if team is None else dict(TeamNumber=team)
+        return self.actor("PlayerStart", (x, y, floor + 47), (0, yaw * 65536 / 360 % 65536, 0), **props)
+
+    def ambient(self, bright, hue=0, sat=255):
+        """Weak light everywhere: faces no light reaches stay readable instead of black (8 to 24 is enough)."""
+        self.level_props.update(AmbientBrightness=int(bright), AmbientHue=int(hue), AmbientSaturation=int(sat))
 
     # ------------------------------------------------------------------ output
     def write(self, path):
