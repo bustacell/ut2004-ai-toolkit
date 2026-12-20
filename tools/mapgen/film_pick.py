@@ -6,6 +6,7 @@ and cut the best window of the best shots into one reel.
 
 Shots: the director's log (<take>.cuts.txt, game seconds) is matched to the hard cuts seen in the video (game time
 runs 1.1x faster than real time in UT2003 and UT2004, the offset is found by search); without a log, detected cuts are used.
+A log line "ForgeFilm rate <n>" (UT3) says how many game seconds pass in one second of video, slow takes included.
 Score per frame (on a 320x180 copy): detail (edge density) + action (bright saturated pixels: muzzle flashes, shock
 beams, explosions, blood) + motion inside the shot, minus "wall": the share of the frame that is blurry (low
 Laplacian), which is what a wall or pillar right in front of the camera looks like. Windows where a wall fills much
@@ -25,7 +26,7 @@ import sys
 import cv2
 import numpy as np
 
-GAME_SPEED = 1.1     # game seconds per real second in UT2003 and UT2004
+GAME_SPEED = 1.1     # game seconds per real second in UT2003 and UT2004; a "ForgeFilm rate" line in the log overrides it
 
 
 def analyse(path):
@@ -71,14 +72,15 @@ def shots(diffs, fps, cut=28.0):
 
 
 def read_log(path):
-    """(cut times, [(kill time, 'killer' | 'victim')]) from a .cuts.txt: seconds since rolling, kills on camera only."""
+    """(cut times, [(kill time, 'killer' | 'victim')], game speed) from a .cuts.txt: seconds since rolling, kills on
+    camera only."""
     with open(path, 'rb') as fh:
         raw = fh.read()
     # PowerShell writes UTF-8 (with or without BOM), or UTF-16 when the log was redirected with ">"
     enc = 'utf-16' if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
-    cuts, kills = [], []
+    cuts, kills, rate = [], [], GAME_SPEED
     for line in raw.decode(enc, errors='replace').splitlines():
-        for key in ('cut', 'kill'):
+        for key in ('cut', 'kill', 'rate'):
             _, found, rest = line.partition(f'ForgeFilm {key} ')
             part = rest.split()
             if not found or not part:
@@ -87,11 +89,13 @@ def read_log(path):
                 t = float(part[0])
             except ValueError:
                 continue
-            if key == 'cut':
+            if key == 'rate':
+                rate = t if t > 0 else rate
+            elif key == 'cut':
                 cuts.append(t)
             elif len(part) > 1 and part[1] in ('killer', 'victim'):
                 kills.append((t, part[1]))
-    return cuts, kills
+    return cuts, kills, rate
 
 
 def kill_bonus(kills, frames, fps, n, weight):
@@ -111,37 +115,44 @@ def log_cuts(take, diff, fps):
     path = os.path.splitext(take)[0] + '.cuts.txt'
     if not os.path.exists(path):
         return None
-    times, kills = read_log(path)
+    times, kills, rate = read_log(path)
     if len(times) < 3:
         return None
-    times = np.array(times) / GAME_SPEED
+    times = np.array(times) / rate
     # how much a frame stands out from its neighbours: a cut is one such frame, fast motion is many in a row
     r = 8
     near = np.lib.stride_tricks.sliding_window_view(np.pad(diff, r, mode='edge'), 2 * r + 1)
     jump = np.clip(diff - np.median(near, axis=1), 0, 30)
     # older ForgeCam logs cut their times down to 0.1 s: the real cut is up to that much later
-    tenths = np.allclose(times * GAME_SPEED * 10, np.round(times * GAME_SPEED * 10), atol=0.01)
+    tenths = np.allclose(times * rate * 10, np.round(times * rate * 10), atol=0.01)
     reach = int(np.ceil((0.1 if tenths else 0.02) * fps)) + 1
     best = np.max([np.concatenate([jump[k:], np.zeros(k)]) for k in range(reach + 1)], axis=0)
-    last = len(diff) / fps - times.max()
+    # the recorder drops the last second of a take: a cut made there is in the log but not in the video
+    last = len(diff) / fps - times.max() + 3
     if last <= 0:
         return None
     offs = np.arange(0, last, 1 / fps)
-    at = np.minimum(((times[None, :] + offs[:, None]) * fps).astype(int), len(diff) - 1)
-    fit = best[at].mean(axis=1)
+    at = ((times[None, :] + offs[:, None]) * fps).astype(int)
+    seen = at < len(diff)
+    enough = seen.sum(axis=1) >= max(3, 0.7 * len(times))
+    if not enough.any():
+        return None
+    offs, at, seen = offs[enough], at[enough], seen[enough]
+    fit = np.where(seen, best[np.minimum(at, len(diff) - 1)], 0).sum(axis=1) / seen.sum(axis=1)
     k = int(fit.argmax())
-    off, hits = offs[k], int((best[at[k]] > 8).sum())
+    here = at[k][seen[k]]
+    off, hits = offs[k], int((best[here] > 8).sum())
     other = fit[np.abs(offs - off) > 0.3]
     # sure only when most cuts are there and no other offset does nearly as well
-    sure = hits >= 0.6 * len(times) and (not other.size or fit[k] > 1.15 * other.max())
+    sure = hits >= 0.6 * len(here) and (not other.size or fit[k] > 1.15 * other.max())
     print(f'  log: {len(times)} cuts, {hits} matched (offset {off:.2f} s)' +
           ('' if sure else ': not certain, using the cuts seen in the picture and no kills'))
     if not sure:
         return None
-    late = np.array([int(jump[f:f + reach + 1].argmax()) for f in at[k]])
-    starts = [int(f) for f in at[k] + late]
-    off += late[best[at[k]] > 8].min() / fps     # the search stops at the earliest fitting offset
-    return starts, [(int(round((t / GAME_SPEED + off) * fps)), who) for t, who in kills]
+    late = np.array([int(jump[f:f + reach + 1].argmax()) for f in here])
+    starts = [int(f) for f in here + late]
+    off += late[best[here] > 8].min() / fps     # the search stops at the earliest fitting offset
+    return starts, [(int(round((t / rate + off) * fps)), who) for t, who in kills]
 
 
 def main():

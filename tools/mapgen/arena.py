@@ -2,7 +2,7 @@
 
 Layout: one hall 3072 x 2560, 768 high. A raised centre platform (128) with ramps on both long sides carries the
 100 shield; balconies (256) run along both long walls, each reached by a ramp from the floor and joined to the floor
-by a drop at its open edge (ramps near the middle). Four pillars break the long sightlines. Weapons sit at the ends and on the balconies,
+by a drop at its open edge (the ramps stand clear of the platform). Four pillars break the long sightlines. Weapons sit at the ends and on the balconies,
 health in the corners. Bot paths come from PATHS BUILD over a grid of PathNodes placed here.
 
 usage: arena.py <out.t3d>
@@ -46,15 +46,16 @@ def build(out):
         x_in, x_out = s * PLAT, s * (PLAT + RAMP_RUN)
         m.wedge("CSG_Add", (min(x_in, x_out), -192, 0), (max(x_in, x_out), 192, PLAT_Z), "+x" if s < 0 else "-x",
                 {"top": PANEL, "all": Tex(TRIM, scale=0.5, vtop=PLAT_Z)})
-    # balconies along both long walls, ramps rising along the wall from the hall ends toward the middle
+        foot(x_in, -192, x_out, 192)
+    # balconies along both long walls, each with a ramp in front, rising toward it
     for s in (-1, 1):
         y_in, y_out = s * BAL_Y, s * Y
         m.box("CSG_Add", (-X, min(y_in, y_out), 0), (X, max(y_in, y_out), BAL_Z),
               {"top": PANEL, "all": Tex(TRIM, scale=0.5, vtop=BAL_Z)})
         foot(-X, min(y_in, y_out), X, max(y_in, y_out))
-        # ramp in front of the balcony, rising toward it (+y side rises to +y)
+        # beside the centre platform, not in front of it: its foot needs free floor to walk onto it
         r0, r1 = s * (BAL_Y - RAMP_RUN), s * BAL_Y
-        rx0, rx1 = (-448, -64) if s < 0 else (64, 448)
+        rx0, rx1 = (-768, -448) if s < 0 else (448, 768)
         m.wedge("CSG_Add", (rx0, min(r0, r1), 0), (rx1, max(r0, r1), BAL_Z),
                 "+y" if s > 0 else "-y", {"top": PANEL, "all": Tex(TRIM, scale=0.5, vtop=BAL_Z)})
         foot(rx0, min(r0, r1), rx1, max(r0, r1))
@@ -85,7 +86,7 @@ def build(out):
     # weapons on xWeaponBase, ammo next to them
     weapons = [("FlakCannon", (-1280, 0, 0), "FlakAmmoPickup"), ("RocketLauncher", (1280, 0, 0), "RocketAmmoPickup"),
                ("ShockRifle", (0, 1100, BAL_Z), "ShockAmmoPickup"), ("LinkGun", (0, -1100, BAL_Z), "LinkAmmoPickup"),
-               ("Minigun", (-640, 0, 0), "MinigunAmmoPickup"), ("BioRifle", (640, 0, 0), "BioAmmoPickup")]
+               ("Minigun", (520, -680, 0), "MinigunAmmoPickup"), ("BioRifle", (-520, 680, 0), "BioAmmoPickup")]
     for cls, (x, y, z), ammo in weapons:
         m.actor("xWeaponBase", (x, y, z + 4), WeaponType=f"Class'XWeapons.{cls}'")
         m.actor(ammo, (x, y + (96 if y <= 0 else -96), z + 16))
@@ -112,10 +113,11 @@ def build(out):
             m.actor("PathNode", (x, s * 1100, BAL_Z + 48))
     for x, y in ((-256, -256), (256, 256), (-256, 256), (256, -256)):
         m.actor("PathNode", (x, y, PLAT_Z + 48))
-    for s in (-1, 1):   # on the ramps
-        m.actor("PathNode", (s * (PLAT + RAMP_RUN / 2), 0, PLAT_Z / 2 + 48))
-        rx = -256 if s < 0 else 256
-        m.actor("PathNode", (rx, s * (BAL_Y - RAMP_RUN / 2), BAL_Z / 2 + 48))
+    for s in (-1, 1):
+        for t in (0.0, 0.5, 1.0):   # foot, middle and top of each ramp
+            off = {0.0: -70, 0.5: 0, 1.0: 40}[t]
+            m.actor("PathNode", (s * (PLAT + RAMP_RUN * (1 - t) - off), 0, PLAT_Z * t + 48))
+            m.actor("PathNode", (s * 608, s * (BAL_Y - RAMP_RUN * (1 - t) + off), BAL_Z * t + 48))
     return m.write(out)
 
 

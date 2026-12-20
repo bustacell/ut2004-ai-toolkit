@@ -17,11 +17,14 @@
 > `Maps` folder: use a separate copy of UT2004 if you want to keep yours clean.
 
 Tools for Unreal Tournament 2004, built the same way as the UT99 AI Toolkit but kept apart from it (different engine
-generation, different file formats). Two modules so far:
+generation, different file formats). Three modules:
 
 - **Map atlas**: top-down floor plans (PNG + SVG) and website data for every `.ut2` map, read straight from the
   binary packages.
-- **Map generation**: maps written as Python programs, built into playable `.ut2` files through UnrealEd.
+- **Map generation**: maps written as Python programs, built into playable `.ut2` files through UnrealEd:
+  a small example arena, deathmatch maps generated from a seed, or the scene of a photo.
+- **Bot film**: a director mutator follows the bots and cuts to the fights; the recorder films the game window and
+  a picker cuts the best moments into a reel.
 
 Made for Claude Code: the skills `/start`, `/map-atlas`, `/map-gen` and `/bot-film` (`.claude/skills/`) walk an agent through them.
 Also works with **Codex** ([AGENTS.md](AGENTS.md), skills in `.agents/skills/`): type `$start`.
@@ -50,7 +53,7 @@ work on it.
 | Part | Source in the `.ut2` |
 |---|---|
 | Floors, walls | Level BSP (`Model`), every blocking `StaticMeshActor` (mesh from the map or `StaticMeshes\*.usx`), `TerrainInfo` heightmaps (G16 texture + quad visibility bitmap) |
-| Items | `xWeaponBase` (weapon in `WeaponType`), `WeaponLocker` (its weapon list), health/shield chargers, mini health, ammo pickups, damage amp |
+| Items | `xWeaponBase` (weapon in `WeaponType`), `WeaponLocker` (its weapon list), health/shield chargers, mini health, ammo pickups, damage amp, adrenaline |
 | Game modes | Onslaught power cores, nodes, node links (default link setup), vehicle factories, turrets; Bombing Run ball and goals; Double Domination points; Assault objectives (order, description, team) |
 | Spawns, flags, teleporters, jump pads | `PlayerStart`, `xRedFlagBase`/`xBlueFlagBase`, `Teleporter`, `UTJumpPad` (`JumpVelocity`) |
 | Lifts | `Mover` with a static mesh: outline from the mesh at `BasePos`, travel from `KeyPos` |
@@ -84,6 +87,25 @@ so `Build-Map.ps1` starts UnrealEd, sends `EXEC <command file>` to the command b
 window messages (no mouse or keyboard), waits for the saved map and closes the editor. The command file imports
 the `.t3d` and runs CSG, BSP, `PATHS DEFINE` and lighting. UnrealEd must be closed before a build.
 
+Beyond the example arena:
+- **Forge** makes a whole deathmatch map from a seed: rooms on several heights joined by corridors, stock static
+  meshes, lights, items and bot paths. `.\tools\mapgen\Forge-Map.ps1 -Map DM-Forge-One -Seed 7` generates, builds, checks
+  and photographs it.
+- **Photo to map** (`photo_scene.py`) rebuilds the scene of one photo, so an in-game shot from the same spot matches it.
+- Capture the flag: `flag_base()` and `start(team=...)` in `t3d.py`. Textures drawn by code go in through
+  `Build-Map.ps1 -Pre`. The `/map-gen` skill has the steps and traps of all of these.
+
+## Bot film
+
+```powershell
+.\tools\mapgen\Build-ForgeCam.ps1                         # once: compiles the director mutator (game closed)
+.\tools\mapgen\Film-Map.ps1 -Map DM-Rankin -Seconds 180 -Bots 6 -Skill 7
+python tools\mapgen\film_pick.py reel.mp4 take1.mp4 take2.mp4 --seconds 60
+```
+
+The game window takes the screen while it records (`-Sound` adds the game's own sound). `-Fly` films a camera flight
+through the map instead. See the `/bot-film` skill for camera types and traps.
+
 ## Characters and maps to Blender (glTF)
 
 `tools\unrealizer.py` exports characters (with skeleton and every animation) and whole maps of your own UT2004 install
@@ -101,8 +123,14 @@ python tools\unrealizer.py map DM-Rankin --preview
 Files go to `output\unrealizer\`; `--preview` also renders a still with Blender (`"blender"` in `config.json`). The
 exports are made from the game's own assets: keep them for your own projects, never commit or publish them.
 
+## Tests
+
+```powershell
+python -m unittest discover -s tests      # made-up data, no game needed
+```
+
 ## Not done yet
 
 - Level split tuning for UT2004 maps (stacked rooms that are one level, terrain maps).
-- Adrenaline pills are counted (`stats.adrenaline`) but not drawn.
-- Map generation: only BSP and stock actors so far (no static meshes, terrain, custom textures or other game types).
+- Map generation: no terrain, and no helpers yet for Onslaught, Assault, Bombing Run or Double Domination maps.
+- Forge has one theme so far (`foundry`).
