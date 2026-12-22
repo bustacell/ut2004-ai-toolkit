@@ -254,7 +254,8 @@ def read_props(pkg, r):
             if struct_name in ('Vector', 'Rotator') and size == 12:
                 val = list(struct.unpack_from('<3f' if struct_name == 'Vector' else '<3i', r.d, r.p))
             elif struct_name == 'Color' and size == 4:
-                val = list(r.d[r.p:r.p + 4])
+                b, g, red, alpha = r.d[r.p:r.p + 4]          # UE2 stores colours as B, G, R, A
+                val = [red, g, b, alpha]
             elif struct_name == 'Scale' and size == 17:
                 val = list(struct.unpack_from('<3f', r.d, r.p))
             else:
