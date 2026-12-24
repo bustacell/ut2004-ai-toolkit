@@ -152,6 +152,7 @@ def terrain_faces(inst, pkg, e, props, floors, step=1):
 
     def P(i, j):
         return [x0 + i * sc[0], y0 + j * sc[1], loc[2] + (H[j * w + i] - 32768) * sc[2] / 256.0]
+    dx, dy = 2.0 * step * (sc[0] or 1.0), 2.0 * step * (sc[1] or 1.0)
     n = 0
     for j in range(0, h - step, step):
         for i in range(0, w - step, step):
@@ -161,9 +162,9 @@ def terrain_faces(inst, pkg, e, props, floors, step=1):
                     continue
             q = [P(i, j), P(i + step, j), P(i + step, j + step), P(i, j + step)]
             zs = [p[2] for p in q]
-            span = max(zs) - min(zs)
-            d = step * min(sc[0], sc[1])
-            slope = span / max(d, 1.0)
+            # gradient of the quad's mean plane; X and Y have their own spacing (CTF-Lostfaith: 64 x 128) and either
+            # can be negative (CTF-MoonDragon). The height span over the smaller spacing made cliffs of walkable hills.
+            slope = math.hypot((zs[1] + zs[2] - zs[0] - zs[3]) / dx, (zs[2] + zs[3] - zs[0] - zs[1]) / dy)
             if slope > 1.0:  # steeper than 45 degrees: a cliff, not a floor
                 continue
             # tq: which terrain quad this is, so standable() can follow walkable terrain (removed before the JSON)
@@ -222,6 +223,8 @@ def read_map(path, inst=None, cuts=None):
             props, _ = pkg.props(e)
         except Exception:  # noqa: BLE001
             continue
+        if props.get('bDeleteMe'):
+            continue   # deleted by the mapper but still in the file (48 player starts in DM-DE-Grendelkeep)
         if cls == 'BlockingVolume':
             b = wall_blocker(pkg, props)
             if b:

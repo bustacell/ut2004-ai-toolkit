@@ -61,6 +61,12 @@ def mesh_bounds(inst, path, cache):
     return out
 
 
+READ = ('StaticMeshActor', 'Light', 'Spotlight', 'TriggerLight', 'ZoneInfo', 'LevelInfo', 'SkyZoneInfo', 'WaterZone',
+        'AmbientSound', 'Emitter', 'xEmitter', 'Sunlight')
+COUNTED = ('StaticMeshActor', 'Light', 'Spotlight', 'Emitter', 'xEmitter', 'Projector', 'TerrainInfo', 'FluidSurfaceInfo',
+           'AmbientSound', 'BlockingVolume', 'PhysicsVolume', 'Mover')
+
+
 def survey(path, inst, bcache):
     pkg = ue2pkg.Pkg(path)
     mats = {'floor': Counter(), 'wall': Counter(), 'ceiling': Counter()}
@@ -73,17 +79,17 @@ def survey(path, inst, bcache):
     meshes = defaultdict(lambda: dict(n=0, scale=[]))
     lights, zones, sounds, classes = [], [], Counter(), Counter()
     for e in pkg.exports:
-        if e['size'] <= 0:
-            continue
         cls = pkg.class_name(e)
-        classes[cls] += 1
-        if cls not in ('StaticMeshActor', 'Light', 'Spotlight', 'TriggerLight', 'ZoneInfo', 'LevelInfo',
-                       'SkyZoneInfo', 'WaterZone', 'AmbientSound', 'Emitter', 'xEmitter', 'Sunlight'):
+        if e['size'] <= 0 or cls not in READ and cls not in COUNTED:
             continue
         try:
             props, _ = pkg.props(e)
         except Exception:  # noqa: BLE001
+            classes[cls] += 1
             continue
+        if props.get('bDeleteMe'):
+            continue   # deleted by the mapper but still in the file (485 lamps in UT2003's DM-DE-Grendelkeep)
+        classes[cls] += 1
         if cls == 'StaticMeshActor':
             ref = props.get('StaticMesh')
             if ref:
@@ -109,10 +115,7 @@ def survey(path, inst, bcache):
     out = dict(map=os.path.splitext(os.path.basename(path))[0],
                materials={k: [[m, round(a)] for m, a in c.most_common(12)] for k, c in mats.items()},
                meshes=[], lights=dict(n=len(lights)), zones=zones, sounds=sounds.most_common(10),
-               classes=dict(Counter({k: v for k, v in classes.items()
-                                     if k in ('StaticMeshActor', 'Light', 'Spotlight', 'Emitter', 'xEmitter',
-                                              'Projector', 'TerrainInfo', 'FluidSurfaceInfo', 'AmbientSound',
-                                              'BlockingVolume', 'PhysicsVolume', 'Mover')})))
+               classes={k: v for k, v in classes.items() if k in COUNTED})
     for p, m in sorted(meshes.items(), key=lambda kv: -kv[1]['n'])[:60]:
         sc = sorted(m['scale'])
         out['meshes'].append(dict(path=p, n=m['n'], scale=sc[len(sc) // 2], bounds=mesh_bounds(inst, p, bcache)))
