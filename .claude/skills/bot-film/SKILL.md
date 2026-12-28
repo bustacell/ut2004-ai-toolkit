@@ -31,6 +31,10 @@ PATH, Python with `opencv-python` and `numpy`. UT2004.ini and User.ini stay unto
    Writes the reel (1920x1080, 60 fps, fades) and `reel_sheet.png` (middle frame of every clip). Look at the sheet;
    rerun with other takes or settings if clips show walls or nothing happening. Kills on camera raise a clip's score
    (`--kill 0.6`; 0 = judge by the picture only), so fights and double kills come first.
+5. **Before a film goes out** (a reel, or anything cut from it), check the finished file:
+   `python tools\flash_check.py reel.mp4` (too many flashes can trigger seizures) and, if it has sound,
+   `python tools\av_sync.py reel.mp4`. Exit code 1 = fix it first; 2 from `av_sync.py` = **not measured, not passed**.
+   What to do then, and tips for longer films: `docs/FINISH-A-FILM.md`.
 
 ## Director (ForgeCam URL options)
 
