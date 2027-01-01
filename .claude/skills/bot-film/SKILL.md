@@ -34,6 +34,8 @@ PATH, Python with `opencv-python` and `numpy`. UT2004.ini and User.ini stay unto
 5. **Before a film goes out** (a reel, or anything cut from it), check the finished file:
    `python tools\flash_check.py reel.mp4` (too many flashes can trigger seizures) and, if it has sound,
    `python tools\av_sync.py reel.mp4`. Exit code 1 = fix it first; 2 from `av_sync.py` = **not measured, not passed**.
+   `python tools\frame_check.py reel.mp4 --sheet odd.jpg` shows faults that last only one to three pictures; with subtitles,
+   `python tools\subtitle_preview.py reel.mp4 reel.srt` shows what they cover.
    What to do then, and tips for longer films: `docs/FINISH-A-FILM.md`.
 
 ## Director (ForgeCam URL options)
@@ -58,9 +60,34 @@ holds 3 s on the first Note, eases in and out, and quits at the end. Collision i
 and on both sides of a corner, or the curve cuts through walls. Start it on a photo-to-map hero viewpoint for a
 "the photo comes alive" shot. Check the contact sheet for frames inside walls; trim the first seconds (spawn view).
 
+## One shot in 4K
+
+`Film-4K.ps1` films a planned camera move in 3840x2160 from the running game, on any screen and any PC: for every picture
+the world stands still while the window draws it in four pieces, and `tile_shot.py` joins them.
+
+```powershell
+python tools\shotfile.py smooth views.txt move.shot.json --seconds 8 --map DM-Name
+.\tools\mapgen\Film-4K.ps1 -Shot move.shot.json -Bots 8 -Skill 7 -Settle 12
+python tools\frame_check.py <film>.mp4 --sheet odd.jpg
+```
+
+- `views.txt`: two or more viewpoints, one `p=x,y,z at=x,y,z fov=F` line each (also `roll=`). Any `*.shot.json` works. Places
+  come from the map atlas (`*.atlas.json`, `things`), so no flying around is needed. There is no collision: a path through
+  a wall films the inside of the wall.
+- **Try it cheaply first:** `-Size 960x540 -Grid 1` needs one piece per picture and shows whether the camera path is right.
+- `-Settle` is how long the bots play before the film starts. Every start is a new match: the same shot shows other fights.
+- `-Speed 0.25` is real slow motion, every picture is a new moment. `-Grid 3` draws nine pieces: smoother edges, slower.
+- `-Mutators 'Pkg.Class'` adds your own mutator, for example one that puts actors in place.
+- It takes half a second to a second per picture. The window stays in front the whole time; tell the user before you start it.
+- No sound: take it from a `Film-Map.ps1 -Sound` take, or add it afterwards.
+- The last lines say how well the pieces agree ("difference at the seams") and name the worst picture: look at it. Players, beams
+  and walls fit exactly; a big cloud of smoke right in front of the lens can show a faint edge in the middle, because the
+  game turns smoke towards every piece. Keep the camera a little away from explosions, or start again for another fight.
+- The `.log.txt` next to the film lists how many players were in the map and where they stood when the film started.
+
 ## Traps
 
-- After an update of the toolkit, rebuild ForgeCam (`Build-ForgeCam.ps1`): an old `ForgeCam.u` logs no kills.
+- After an update of the toolkit, rebuild ForgeCam (`Build-ForgeCam.ps1`): an old `ForgeCam.u` logs no kills and can't film in 4K.
 - The game's process can live on for ten seconds and more after its window closed. The recorder therefore stops when the
   WINDOW goes, not the process; otherwise the take ends with the desktop.
 - ffmpeg exits with 0 even when its input breaks off early. `Complete-Take.ps1` compares length, size and sound with the
@@ -84,6 +111,8 @@ and on both sides of a corner, or the curve cuts through walls. Start it on a ph
   headset keeps the room quiet). Ask the user before unmuting anything, and say that everything the computer plays
   lands in the take (mute notifications). A headset microphone can share the output's name: the recorder picks the
   device by id. The picker keeps the sound when every take has it and writes `reel.clips.json` (clip starts).
+- With `FIXEDFPS=` on the command line the world moves exactly 1/FIXEDFPS s per picture and ignores `TimeDilation`: slow motion
+  (and the 1.1 of a normal match) has to go into that number. `Film-4K.ps1` does it and compares every step with the log.
 - UnrealScript has no exponent literals: `1e9` compiles silently as 1.
 - The stock chase camera in tight rooms ends up pressed into the bot or a wall; that is why pov and drone exist and
   why the picker drops windows whose frame is mostly blur (a wall right in front of the camera).

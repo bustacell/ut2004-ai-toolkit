@@ -106,6 +106,16 @@ python tools\mapgen\film_pick.py reel.mp4 take1.mp4 take2.mp4 --seconds 60
 The game window takes the screen while it records (`-Sound` adds the game's own sound). `-Fly` films a camera flight
 through the map instead. See the `/bot-film` skill for camera types and traps.
 
+For a single planned shot in real 4K, whatever screen you have:
+
+```powershell
+python tools\shotfile.py smooth views.txt move.shot.json --seconds 8 --map DM-Rankin    # a few viewpoints -> a calm move
+.\tools\mapgen\Film-4K.ps1 -Shot move.shot.json -Bots 8 -Skill 7
+```
+
+The world stands still for every picture while the game window draws it in four pieces, which are joined to 3840x2160.
+No picture is missed or repeated, also on a slow PC; it takes up to a second per picture and has no sound.
+
 ## Characters and maps to Blender (glTF)
 
 `tools\unrealizer.py` exports characters (with skeleton and every animation) and whole maps of your own UT2004 install
